@@ -87,39 +87,61 @@ export const quadVS = `out vec2 vUv;void main(){vUv=position.xy*.5+.5;gl_Positio
 export function quad(fs, uniforms, o = {}) { return new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: quadVS, fragmentShader: fs, uniforms, depthTest: false, depthWrite: false, ...o }); }
 export function passes(R) { // draws a full picture through a material
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); const m = new THREE.Mesh(g), s = new THREE.Scene(); m.frustumCulled = false; s.add(m);
-  return (mat, target) => { m.material = mat; R.setRenderTarget(target || null); R.render(s, cam); };
+  return (mat, target, layer = 0) => { m.material = mat; R.setRenderTarget(target || null, layer); R.render(s, cam); };
 }
 
-function cloudNoise() { // a small repeating block of billows
-  const n = 48, a = new Uint8Array(n * n * n * 2); let s = 5; const r = () => (s = (s * 48271) % 2147483647) / 2147483647;
-  const W = c => { const p = new Float32Array(c * c * c * 3).map(r); return (x, y, z) => { x *= c; y *= c; z *= c; const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z); let m = 9; for (let w = -1; w < 2; w++) for (let v = -1; v < 2; v++) for (let u = -1; u < 2; u++) { const q = (((k + w + c) % c) * c + (j + v + c) % c) * c + (i + u + c) % c, dx = i + u + p[q * 3] - x, dy = j + v + p[q * 3 + 1] - y, dz = k + w + p[q * 3 + 2] - z, d = dx * dx + dy * dy + dz * dz; if (d < m) m = d; } return 1 - Math.min(1, Math.sqrt(m)); }; };
-  const a1 = W(4), a2 = W(8), a3 = W(16);
-  for (let k = 0, o = 0; k < n; k++) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++, o += 2) { const x = (i + .5) / n, y = (j + .5) / n, z = (k + .5) / n, p = a1(x, y, z), q = a2(x, y, z), w = a3(x, y, z); a[o] = 255 * (.62 * p + .27 * q + .11 * w); a[o + 1] = 255 * (.55 * q + .45 * w); }
-  const t = new THREE.Data3DTexture(a, n, n, n); t.format = THREE.RGFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true; return t;
+function cloudNoise(R, draw, n) { // a repeating block of cloud stuff, made on the graphics card. R billows, G large lumps, B small curls, A plain soft noise
+  const t = new THREE.WebGL3DRenderTarget(n, n, n, { depthBuffer: false }); Object.assign(t.texture, { format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, wrapR: THREE.RepeatWrapping });
+  const m = quad(`precision highp float;precision highp int;in vec2 vUv;out vec4 o;uniform float uZ;
+   uvec3 h3(ivec3 q){uvec3 v=uvec3(q)*1664525u+1013904223u;v.x+=v.y*v.z;v.y+=v.z*v.x;v.z+=v.x*v.y;v^=v>>16u;v.x+=v.y*v.z;v.y+=v.z*v.x;v.z+=v.x*v.y;return v;}
+   vec3 r3(ivec3 c,int f,int s){c=((c%f)+f)%f;return vec3(h3(c+ivec3(s,s*7,s*13))&0xffffu)/65535.;}
+   float worley(vec3 p,int f,int s){p*=float(f);ivec3 c=ivec3(floor(p));vec3 q=p-vec3(c);float m=9.;for(int k=-1;k<2;k++)for(int j=-1;j<2;j++)for(int i=-1;i<2;i++){ivec3 e=ivec3(i,j,k);vec3 d=vec3(e)+r3(c+e,f,s)-q;m=min(m,dot(d,d));}return 1.-min(1.,sqrt(m));}
+   float gr(ivec3 c,vec3 d,int f,int s){return dot(r3(c,f,s)*2.-1.,d);}
+   float perlin(vec3 p,int f,int s){p*=float(f);ivec3 c=ivec3(floor(p));vec3 q=p-vec3(c),u=q*q*q*(q*(q*6.-15.)+10.);float v[8];for(int i=0;i<8;i++){ivec3 e=ivec3(i&1,(i>>1)&1,i>>2);v[i]=gr(c+e,q-vec3(e),f,s);}
+    return mix(mix(mix(v[0],v[1],u.x),mix(v[2],v[3],u.x),u.y),mix(mix(v[4],v[5],u.x),mix(v[6],v[7],u.x),u.y),u.z);}
+   void main(){vec3 p=vec3(vUv,uZ);float a=0.,k=1.;int f=4;for(int i=0;i<4;i++){a+=k*perlin(p,f,3+i);k*=.55;f*=2;}a=clamp(a*.72+.5,0.,1.);
+    float w1=worley(p,4,11),w2=worley(p,8,12),w3=worley(p,16,13),w4=worley(p,${n > 80 ? 30 : 22},14);float lo=w1*.62+w2*.26+w3*.12,hi=w2*.45+w3*.33+w4*.22;
+    o=vec4(clamp(lo+a*(1.-lo),0.,1.),lo,hi,a);}`, { uZ: { value: 0 } });
+  for (let i = 0; i < n; i++) { m.uniforms.uZ.value = (i + .5) / n; draw(m, t, i); } m.dispose(); return t.texture;
 }
 
 export function makeLight(R, draw, U, phone) {
-  const HF = THREE.HalfFloatType, W = phone ? 1024 : 2048, H = W / 4, wrap = { wrapS: THREE.RepeatWrapping, type: HF, depthBuffer: false };
-  const mk = () => new THREE.WebGLRenderTarget(W, H, { ...wrap, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); let A = mk(), B = mk(); const air = new THREE.WebGLRenderTarget(256, 64, wrap);
-  const u = { uSunDir: U.uSunDir, uMoonDir: U.uMoonDir, uE: { value: 1 }, uEm: { value: 0 }, uL: U.uL, uSun: U.uSun, uSH: U.uSH, tN: { value: cloudNoise() }, tAir: { value: air.texture }, uDrift: { value: 0 }, uCover: { value: .5 }, uNight: U.uNight };
+  const HF = THREE.HalfFloatType, W = phone ? 1536 : 3072, H = W / 4, wrap = { wrapS: THREE.RepeatWrapping, type: HF, depthBuffer: false };
+  const mk = () => new THREE.WebGLRenderTarget(W, H, { ...wrap, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); let A = mk(), B = mk(), P = mk(); /* shown, being painted, shown before */ const air = new THREE.WebGLRenderTarget(256, 64, wrap);
+  const u = { uSunDir: U.uSunDir, uMoonDir: U.uMoonDir, uE: { value: 1 }, uEm: { value: 0 }, uL: U.uL, uSun: U.uSun, uSH: U.uSH, tN: { value: cloudNoise(R, draw, phone ? 64 : 96) }, tAir: { value: air.texture }, uDrift: { value: 0 }, uCover: { value: .455 }, uNight: U.uNight };
   const airM = quad(`precision highp float;in vec2 vUv;out vec4 o;uniform vec3 uSunDir,uMoonDir;uniform float uE,uEm;${skyGLSL}${pano}
    void main(){vec3 d=panoDir(vUv);o=vec4(scatter(d,uSunDir,uE)+(uEm>1e-6?scatter(d,uMoonDir,uEm):vec3(0))+vec3(.0011,.0016,.0030)*.35,1);}`, u);
   const skyM = quad(`precision highp float;precision highp sampler3D;in vec2 vUv;out vec4 o;uniform vec3 uL,uSun,uSH[4],uSunDir;uniform sampler2D tAir;uniform sampler3D tN;uniform float uDrift,uCover,uNight;${pano}
-   const float B=750.,T=2300.;
-   float dens(vec3 p,bool fine){float h=(p.y-B)/(T-B);if(h<0.||h>1.)return 0.;vec3 q=p+vec3(uDrift,0,uDrift*.3);
-    float w=texture(tN,vec3(q.xz/15500.,.37)).r*.62+texture(tN,vec3(q.xz/5200.,.71)).r*.48;float cov=smoothstep(.80-uCover*.44,.90-uCover*.36,w);if(cov<=0.)return 0.;
-    float tall=.16+.84*smoothstep(.56,.80,w);float s=smoothstep(0.,.05,h)*(1.-pow(min(1.,h/tall),3.))*sqrt(cov);if(s<=0.)return 0.;float n=texture(tN,q/2600.).r*.7+texture(tN,q/1150.+.3).r*.3;float d=s-(1.-n)*1.12;
-    if(fine&&d>-.1){float f=texture(tN,q/520.).g;d-=(1.-f)*.36*(1.-.6*s);}return clamp(d*3.4,0.,1.);}
+   const float B=780.,T=2500.;
+   float rem(float v,float a,float b){return clamp((v-a)/(b-a),0.,1.);}
+   float cover(vec2 q){float w=texture(tN,vec3(q/21000.,.37)).a*.60+texture(tN,vec3(q/7400.,.71)).a*.40;return rem(w,.66-uCover*.36,.86-uCover*.30);}
+   float dens(vec3 p,float cov,int fine){vec3 q=p+vec3(uDrift,0,uDrift*.3);float h=(p.y-B)/(T-B);if(h<=0.||h>=1.||cov<=0.)return 0.;
+    vec4 n=texture(tN,q/3100.);float c1=smoothstep(0.,.75,cov),tall=.16+.40*c1+.44*smoothstep(.35,.72,n.a)*c1;float u=rem(h,tall*.25,tall);
+    float body=rem(n.r*.72+n.g*.28,.34,.92);float d=body*smoothstep(0.,.05,h)-(1.-c1*.72)*.78-u*u*.62;if(d<=-.02)return 0.;d*=2.6;if(fine==0)return max(d,.001);
+    vec3 k=q/690.+(n.a-.5)*.22;float e=texture(tN,k).b;if(fine>1)e=e*.62+texture(tN,q/210.+.4).b*.38;e=mix(e,1.-e,clamp(h*10.,0.,1.));return clamp((d-(e-.10)*1.55*exp(-d*.75))*1.5,0.,1.);}
+   float cv(vec3 p){return cover(p.xz+vec2(uDrift,uDrift*.3));}
    float hg(float c,float g){return .0796*(1.-g*g)/pow(1.+g*g-2.*g*c,1.5);}
-   void main(){vec3 d=panoDir(vUv);vec3 sky=texture(tAir,vUv).rgb;float y=max(d.y,.012);float a=B/y,b=min(T/y,a+7000.);float Tr=1.;vec3 L=vec3(0);
-    if(a<42000.){const int N=56;float ds=(b-a)/float(N),t=a+ds*fract(sin(dot(gl_FragCoord.xy,vec2(12.9,78.2)))*43758.5);float c=dot(d,uL);float ph=mix(hg(c,.72),hg(c,-.18),.45)+.02;
-     vec3 top=max(vec3(0),uSH[0]+uSH[2])*1.05,low=max(vec3(0),uSH[0]-uSH[2]*.4)*.55+uSun*.018*max(0.,uL.y);
-     for(int i=0;i<N;i++){vec3 p=d*t;float q=dens(p,true);if(q>.004){float od=0.,st=55.;vec3 l=p;for(int k=0;k<5;k++){l+=uL*st;od+=dens(l,k<2)*st;st*=1.75;}
-       float h=(p.y-B)/(T-B);vec3 s=uSun*(ph*3.4*exp(-od*.011)+.10*exp(-od*.0026))*(1.-.6*exp(-q*9.))*1.5+mix(low,top,sqrt(h))*.85;float k=exp(-q*ds*.0105);L+=Tr*s*(1.-k);Tr*=k;if(Tr<.02)break;}t+=ds;}}
-    float far=exp(-a*vec3(1.).x/26000.);vec3 hz=texture(tAir,vec2(vUv.x,sqrt(max(.02,d.y*.6+.02)))).rgb;L=mix(hz*(1.-Tr),L,far);
-    float ci=texture(tN,vec3(d.xz/(y+.12)*.16+uDrift*4e-6,.2)).r*texture(tN,vec3(d.xz/(y+.12)*vec2(.9,.22),.6)).r;ci=smoothstep(.22,.6,ci)*.34*smoothstep(.05,.3,d.y);sky=mix(sky,uSun*.30*(.35+hg(dot(d,uL),.6)*2.)+uSH[0]*.7,ci);
-    o=vec4(sky*Tr+L,Tr*(1.-ci));}`, u);
-  let row = -1, key = ''; const strips = 24;
+   float ig(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
+   void main(){vec3 d=panoDir(vUv);vec3 sky=texture(tAir,vUv).rgb;float y=max(d.y,.012);float a=B/y,b=min(T/y,a+11000.);float Tr=1.,seen=0.;vec3 L=vec3(0);
+    if(a<46000.){float c=dot(d,uL),big=clamp((b-a)/46.,40.,210.),small=clamp(big*.34,14.,60.),t=a+big*ig(gl_FragCoord.xy),w=0.;int idle=9;
+     vec3 top=max(vec3(0),uSH[0]+uSH[2])*1.10,low=max(vec3(0),uSH[0]-uSH[2]*.3)*.62+uSun*.030*max(0.,uL.y);
+     vec3 ph=vec3(mix(hg(c,.80),hg(c,-.20),.45),mix(hg(c,.45),hg(c,-.12),.45),hg(c,.12));
+     for(int i=0;i<STEPS;i++){if(t>b||Tr<.015)break;vec3 p=d*t;float cov=cv(p);
+      if(idle>5){if(dens(p,cov,0)>0.){t-=big*.92;idle=0;}else t+=big;continue;}
+      float q=dens(p,cov,t<9000.?2:1);if(q<=0.){idle++;t+=small;continue;}idle=0;
+      float od=0.,st=28.;vec3 l=p;for(int k=0;k<5;k++){l+=uL*st;od+=dens(l,cv(l),k<2?1:0)*st;st*=1.9;}
+      float h=(p.y-B)/(T-B),ex=.030;od*=ex;
+      vec3 sun=uSun*(ph.x*exp(-od)+ph.y*.62*exp(-od*.32)+ph.z*.55*exp(-od*.09))*3.1*mix(1.,1.-exp(-q*7.),.45+.25*max(0.,-c));
+      vec3 S=sun+mix(low,top,smoothstep(0.,.75,h))*(.55+.45*exp(-q*2.2));float k=exp(-q*small*ex);L+=Tr*S*(1.-k);w+=Tr*(1.-k)*t;Tr*=k;t+=small;}
+     seen=w/max(1e-4,1.-Tr);}
+    // distance fades cloud into the sky behind it
+    float far=exp(-pow(max(0.,seen)/27000.,1.4));vec3 hz=texture(tAir,vec2(vUv.x,sqrt(max(.02,d.y*.6+.02)))).rgb;L=mix(hz*(1.-Tr),L,far);
+    // high ice cloud: thin combed veils, in patches
+    vec2 c=d.xz/(y+.16);c=mat2(.94,.34,-.34,.94)*c+uDrift*2e-5;vec2 wa=vec2(texture(tN,vec3(c*.09,.13)).a,texture(tN,vec3(c*.09+.5,.61)).a)-.5;vec2 e=c+wa*1.5;
+    float patchy=smoothstep(.46,.72,texture(tN,vec3(c*.055+wa*.1,.83)).a);float th=texture(tN,vec3(e*vec2(.10,.34),.21)).a*.5+texture(tN,vec3(e*vec2(.27,.95)+wa,.47)).a*.3+texture(tN,vec3(e*vec2(.7,2.6)+wa*2.,.77)).a*.2;
+    float ci=patchy*smoothstep(.40,.74,th)*.42*smoothstep(.06,.32,d.y);sky=mix(sky,uSun*.26*(.35+hg(dot(d,uL),.6)*2.2)+uSH[0]*.75,ci);
+    o=vec4(sky*Tr+L,Tr*(1.-ci));}`.replace('STEPS', phone ? '96' : '150'), u);
+  let row = -1, key = ''; const strips = phone ? 32 : 48; U.tSkyP = { value: null }; U.uSkyK = { value: 1 };
   return {
     u, air, get sky() { return A.texture; },
     set(h) { // light for a given hour
@@ -132,16 +154,16 @@ export function makeLight(R, draw, U, phone) {
     exposure: 1, stale: true,
     paint(all) { // the whole sky at once, or a strip of the next one
       if (all || row < 0) { draw(airM, air); this.stale = false; row = 0; }
-      const n = all ? strips : this.stale ? 6 : 1, h = H / strips; R.autoClear = false;
+      const n = all ? strips : this.stale ? 8 : 1, h = H / strips; R.autoClear = false;
       for (let i = 0; i < n && row < strips; i++, row++) { B.scissorTest = true; B.scissor.set(0, Math.floor(row * h), W, Math.ceil(h)); B.texture.generateMipmaps = row === strips - 1; draw(skyM, B); }
-      if (row >= strips) { B.scissorTest = false; [A, B] = [B, A]; U.tSky.value = A.texture; row = -1; }
+      U.uSkyK.value = Math.min(1, row / strips);
+      if (row >= strips) { B.scissorTest = false; [P, A, B] = [A, B, P]; U.tSky.value = A.texture; U.tSkyP.value = all ? A.texture : P.texture; U.uSkyK.value = all ? 1 : 0; row = -1; }
     } };
 }
 
 export const backdrop = `${common}
-in vec2 vUv;out vec4 o;uniform mat4 uInv;
-void main(){vec4 q=uInv*vec4(vUv*2.-1.,1,1);vec3 d=normalize(q.xyz/q.w-uEye);vec3 c=skyAt(d,0.);
- float open=textureLod(tSky,panoUV(normalize(vec3(d.x,max(d.y,.0025),d.z))),0.).a;float clear=smoothstep(.0,.05,d.y)*open*open;float s=dot(d,uSunDir);if(uSunDir.y>-.05){float disk=smoothstep(.99995,.99997,s);c+=uSun*disk*90.*(1.-uNight)*open*open+uSun*.35*pow(max(0.,s),900.)*(.3+.7*open);}
+in vec2 vUv;out vec4 o;uniform mat4 uInv;uniform sampler2D tSkyP;uniform float uSkyK;
+void main(){vec4 q=uInv*vec4(vUv*2.-1.,1,1);vec3 d=normalize(q.xyz/q.w-uEye);vec2 sv=panoUV(normalize(vec3(d.x,max(d.y,.0025),d.z)));vec4 sk=mix(textureLod(tSkyP,sv,0.),textureLod(tSky,sv,0.),uSkyK);vec3 c=sk.rgb;float open=sk.a;float clear=smoothstep(.0,.05,d.y)*open*open;float s=dot(d,uSunDir);if(uSunDir.y>-.05){float disk=smoothstep(.99995,.99997,s);c+=uSun*disk*90.*(1.-uNight)*open*open+uSun*.35*pow(max(0.,s),900.)*(.3+.7*open);}
  if(uNight>.01){float m=dot(d,uMoonDir);vec3 mu=normalize(cross(uMoonDir,vec3(0,1,0))),mv=cross(mu,uMoonDir);vec2 e=vec2(dot(d,mu),dot(d,mv))/.0095;float r=length(e);if(m>0.&&r<1.05){float l=sat(.75+.5*e.x)*(.72+.4*fbm(e*2.6+4.));c=mix(c,vec3(.95,.97,1.)*l*.55,smoothstep(1.03,.95,r)*uNight*open);}c+=vec3(.5,.6,.8)*.05*uNight*exp(-r*.22)*step(0.,m);
   float a=uTime*2e-5;vec3 w=vec3(d.x*cos(a)-d.y*sin(a),d.x*sin(a)+d.y*cos(a),d.z);vec3 n=abs(w);vec2 g=n.x>n.y&&n.x>n.z?w.yz/n.x+vec2(3.*sign(w.x),0):n.y>n.z?w.xz/n.y+vec2(0,5.*sign(w.y)):w.xy/n.z+vec2(9.*sign(w.z),2);
   for(int i=0;i<2;i++){vec2 u=g*(i==0?70.:150.),k=floor(u);vec2 h=hash2(k+float(i)*31.);float b=hash(k+77.);float z=length(u-k-.2-.6*h);c+=mix(vec3(1,.82,.65),vec3(.7,.85,1.2),hash(k+5.))*smoothstep(.13,.0,z)*pow(b,22.)*.42*uNight*clear;}}

@@ -77,9 +77,11 @@ export function makeGround({ R, draw, U, info, ground, solid, far, water, tex, s
     float wetF=F.y;float sandy=smoothstep(3.1,1.3,p.y+1.6*(big-.5))*(1.-cov.r),rocky=smoothstep(.80,1.25,slope+.5*(big-.5))*(1.-cov.r*.6),trav=max(cov.r,smoothstep(.02,.25,F.z)*smoothstep(1.8,2.6,p.y)*.85);
     vec3 rs=rel(p.xz/3.7,1),rs2=rel(p.zx/1.13+.4,1),rl=rel(p.xz/2.6,2),rr=rel(p.xz/3.1,0),rr2=rel(p.zx/.9,0);
     vec3 sand=mix(vec3(.62,.525,.385),vec3(.76,.69,.555),smoothstep(-.6,1.,p.y)*.6+.4*mid)*(.84+.28*rs.x);
-    vec3 soil=mix(vec3(.105,.078,.044),vec3(.085,.105,.032),smoothstep(.35,.65,big+.35*(rl.x-.5)))*(.45+1.1*rl.x);soil=mix(soil,vec3(.19,.155,.10)*(.6+.7*rl.x),smoothstep(.55,.2,cov.g+.3*(mid-.5))*.55);
+    // forest floor: fallen leaves over dark earth, with moss where it stays damp
+    vec3 rl2=rel(p.zx/1.55+.37,2);float lf=mix(rl.x,rl2.x,smoothstep(.42,.58,vn(p.xz*2.3)));vec3 litter=mix(vec3(.060,.041,.024),vec3(.205,.135,.072),smoothstep(.1,.75,lf));litter=mix(litter,vec3(.235,.165,.080),smoothstep(.70,.92,lf)*.75);litter=mix(litter,vec3(.115,.120,.040),smoothstep(.50,.56,lf)*smoothstep(.64,.58,lf)*.7);
+    vec3 moss=mix(vec3(.040,.060,.016),vec3(.115,.138,.040),lf*.5+.5*vn(p.xz*7.));vec3 soil=mix(litter,moss,smoothstep(.44,.62,big+.30*(mid-.5)+.12*(lf-.5))*.85);soil=mix(soil,vec3(.17,.135,.088)*(.7+.5*lf),smoothstep(.45,.12,cov.g+.3*(mid-.5))*.55);
     vec3 tr=mix(vec3(.50,.43,.31),vec3(.68,.62,.50),rr.x*.5+.5*mid);tr=mix(tr,vec3(.44,.33,.18),smoothstep(.52,.75,fbm(p.xz*vec2(.9,.35)+p.y))*.45);tr=mix(tr,vec3(.15,.19,.06),smoothstep(.42,.66,big+.3*(rr.x-.5))*.62*smoothstep(1.4,.3,slope)*(1.-.6*wetF));
-    vec3 c=mix(soil,sand,sandy);c=mix(c,tr,trav);vec2 dn=mix(rl.yz*.013,rs.yz*.012+rs2.yz*.0022*fine,sandy);dn=mix(dn,rr.yz*.020+rr2.yz*.0035*fine,trav);
+    vec3 c=mix(soil,sand,sandy);c=mix(c,tr,trav);vec2 dn=mix((rl.yz*.55+rl2.yz*.45)*.0042*fine,rs.yz*.012+rs2.yz*.0022*fine,sandy);dn=mix(dn,rr.yz*.020+rr2.yz*.0035*fine,trav);
     vec3 n=normalize(N-vec3(dn.x,0,dn.y)*exp(-D/90.)*(1.-.6*smoothstep(0.,.15,F.z)));float rough=.8;
     if(rocky>.01){Stone s=stone(p,N,.55,ao,max(p.y,1.)+(k>0.?1.:0.));vec3 q=k>.5?s.c:mix(s.c,vec3(.030,.052,.012)*(.6+.9*fbm(p.xz*.12)),.82-.5*smoothstep(1.7,2.6,slope));c=mix(c,q,rocky);n=normalize(mix(n,s.n,rocky));rough=mix(rough,s.r,rocky);}
     float d=F.z;if(d>.6){float grass=smoothstep(.53,.66,fbm(p.xz/13.+4.)+.14*(mid-.5))*smoothstep(.9,2.2,d)*(1.-trav)*smoothstep(-15.,-9.,p.y);vec3 weed=mix(vec3(.055,.085,.050),vec3(.16,.13,.075),smoothstep(.4,.7,mid+.3*(rr.x-.5)))*(.5+rr.x);c=mix(c,weed,grass*.88);n=normalize(n-vec3(rr.y,0,rr.z)*.08*grass);}

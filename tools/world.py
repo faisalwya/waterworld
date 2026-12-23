@@ -1,6 +1,6 @@
 """Builds everything the page loads about the place: land, rock, settled water, ground cover and where every plant stands.
    python3 tools/world.py [scratch folder]      (needs numpy, scipy, scikit-image, fast-simplification, pillow, gcc)"""
-import sys, os, json, pickle, base64, zlib, ctypes, subprocess
+import re, sys, os, json, pickle, base64, zlib, ctypes, subprocess
 import numpy as np
 from PIL import Image
 from scipy.ndimage import binary_fill_holes, binary_dilation, gaussian_filter, distance_transform_edt, map_coordinates, maximum_filter, grey_closing
@@ -105,10 +105,13 @@ wood = ss(3, 11, dw) * ss(1.5, .8, slope) * ss(2.0, 3.0, G) * (.45 + .55 * ss(-.
 shut = distance_transform_edt(~(solid & (B > 5)) | (G < -30)) * dx; openw = ss(60, 230, Z) * .75 + .25 * ss(30, 80, Z); openw = np.where(G > 3, 0, openw)
 Image.fromarray((np.clip(np.stack([m['travertine'], wood, gaussian_filter(openw.astype(np.float32), 4)], -1), 0, 1) * 255).astype(np.uint8)).save('assets/cover.png', optimize=True)
 
-# ---- plants. kind 0-2 broadleaf, 3 palm, 4 bush. Stored as x y z size turn kind
+# ---- plants, kinds as in src/forest.js: 0 broadleaf 1 umbrella 2 small 3 palm 4 ground leaves 5 shrub 6 tree fern 7 layered 8 flowering 9 fern 10 vine
+# Stored as x y z size turn kind
 T = []
 def grow(kind, x, y, z, s, ang=None): T.append((x, y, z, s, rng.uniform(0, 6.28) if ang is None else ang, kind))
 occ = {}
+tree = lambda p: rng.choice([0, 1, 2, 6, 7, 8], p=p)
+WOOD, EDGE, CRAG, HILL = [.30, .20, .13, .10, .22, .05], [.28, .08, .24, .14, .10, .16], [.30, .14, .32, .05, .11, .08], [.36, .24, .14, 0, .22, .04]
 def room(x, z, r):
     c = (int(x // 6), int(z // 6))
     for i in range(-1, 2):
@@ -120,7 +123,9 @@ for _ in range(60000):
     x, z = rng.uniform(-254, 254, 2); j, i = int((z + S / 2) / dx), int((x + S / 2) / dx)
     if rng.rand() > wood[j, i] or inrock[j, i] > .05: continue
     big = rng.gamma(9, 1 / 9.) * (.8 + .5 * wood[j, i]); r = 5.2 * big
-    if room(x, z, r): grow(rng.choice([0, 0, 1, 1, 2]), x, G[j, i] - .15, z, big)
+    k = tree(EDGE if wood[j, i] < .75 else WOOD)
+    if k == 6: r, big = 3.6, rng.uniform(.7, 1.25)
+    if room(x, z, r): grow(k, x, G[j, i] - .15, z, big)
 for _ in range(16000):                                         # palms lean out over the beach and the river mouth
     x, z = rng.uniform(-240, 240), rng.uniform(-60, 215); j, i = int((z + S / 2) / dx), int((x + S / 2) / dx); d = -m['d'][j, i]
     ok = (5 < d < 26 and G[j, i] > .75) or (G[j, i] > 1.1 and m['d'][j, i] > 60 and rng.rand() < .35) or (z < 40 and 4 < dw[j, i] < 12 and rng.rand() < .05)
@@ -128,24 +133,36 @@ for _ in range(16000):                                         # palms lean out 
 nb = 0
 for _ in range(60000):                                         # undergrowth along the edges
     x, z = rng.uniform(-200, 200), rng.uniform(-240, 200); j, i = int((z + S / 2) / dx), int((x + S / 2) / dx); e = wood[j, i]
-    if G[j, i] > 1.6 and dw[j, i] > 1.2 and slope[j, i] < 1.3 and inrock[j, i] < .3 and m['travertine'][j, i] < .3 and rng.rand() < (.55 if .05 < e < .8 else .12) * ss(26, 4, dw[j, i]) + .1 * (e > .3): grow(4, x, G[j, i] - .1, z, rng.uniform(.55, 1.35)); nb += 1
+    if G[j, i] > 1.6 and dw[j, i] > 1.2 and slope[j, i] < 1.3 and inrock[j, i] < .3 and m['travertine'][j, i] < .3 and rng.rand() < (.55 if .05 < e < .8 else .12) * ss(26, 4, dw[j, i]) + .1 * (e > .3): grow(rng.choice([4, 5, 9], p=[.30, .38, .32]), x, G[j, i] - .1, z, rng.uniform(.55, 1.35)); nb += 1
+for _ in range(52000):                                         # and the floor of the wood itself
+    x, z = rng.uniform(-250, 250, 2); j, i = int((z + S / 2) / dx), int((x + S / 2) / dx)
+    if wood[j, i] > .25 and inrock[j, i] < .05 and rng.rand() < .30 + .7 * (np.sin(x * .19 + 2 * np.sin(z * .11)) * np.sin(z * .23) > .1): grow(rng.choice([4, 5, 9], p=[.22, .20, .58]), x, G[j, i] - .06, z, rng.uniform(.45, 1.25)); nb += 1
 gt = len(T)
 for r in P:                                                    # on the rock: wherever a ledge or a crown can hold soil
     if r[0] in ('boulder', 'slab'): continue
     p, n, ao, cv, q = kit[r[0]][0]; w, t = dust(r[0], r, .5 if r[5] < 1.5 else .22); ny = n[q].mean(1)[t][:, 1]; up = r[2] + 4; far = np.hypot(r[1], r[3]) > 380; hold = ss(.42, .8, ny) * (w[:, 1] > max(3.5, up)); hold += .05 * (ny > -.05) * (w[:, 1] > up + 4) * ao[q].mean(1)[t]
     if abs(r[1]) < 250 and abs(r[3]) < 250 and r[0] == 'fall': hold *= np.abs(w[:, 0] - rx(w[:, 2])) > 10.5
     k = rng.rand(len(w)) < hold * (.26 if far else .5)
-    for (x, y, z), nn in zip(w[k], ny[k]):
+    fn = n[q].mean(1)[t]; ca, sa = np.cos(r[4]), np.sin(r[4]); ox, oz = fn[:, 0] * ca + fn[:, 2] * sa, -fn[:, 0] * sa + fn[:, 2] * ca
+    for (x, y, z), nn, nx, nz in zip(w[k], ny[k], ox[k], oz[k]):
         if abs(x) < 255 and abs(z) < 255 and y < at(G, x, z) + .8: continue
-        if nn > .55 and room(x, z, 3.2 * r[5]): grow(rng.choice([0, 1, 2]), x, y - .35, z, rng.uniform(.38, .8) * (r[5] ** .5 if far else 1))
-        elif rng.rand() < (.5 if far else .75): grow(4, x, y - .25, z, rng.uniform(.5, 1.5) * (r[5] if far else 1))
+        if nn > .55 and room(x, z, 3.2 * r[5]): grow(tree(CRAG), x, y - .35, z, rng.uniform(.38, .8) * (r[5] ** .5 if far else 1))
+        elif nn < .34 and (np.sin(x * .13 + z * .07) + np.sin(y * .21 + x * .05) + rng.normal(0, .5) > .1):                                         # too steep to stand on: vines hang there, facing out
+            v = min(2.1, .45 + rng.gamma(2.2, .27)) * (r[5] ** .5 if far else 1)
+            if y - 4.45 * v > 1.5 + (0 if far else max(0, at(G, x, z))): grow(10, x, y - 4.4 * v, z, v, np.arctan2(nx, nz) % 6.2832)
+        elif nn > .2 and rng.rand() < (.5 if far else .75): grow(rng.choice([5, 9, 4], p=[.62, .22, .16]), x, y - .25, z, rng.uniform(.5, 1.5) * (r[5] if far else 1))
 rk = len(T) - gt; occ.clear()
 for _ in range(90000):                                         # the hills around, thinning with distance
     a = rng.uniform(0, 6.283); d = 215 + 1050 * rng.rand() ** 1.5; x, z = np.cos(a) * d, np.sin(a) * d
     if max(abs(x), abs(z)) < 256: continue
     i, j = int((x + FAR / 2) / 4), int((z + FAR / 2) / 4); g = F[j, i]
-    if g > 3 and room(x, z, 6 + d / 130): grow(rng.choice([0, 1, 2]), x, float(map_coordinates(F, [[(z + FAR / 2) / 4 - .5], [(x + FAR / 2) / 4 - .5]], order=1)[0]) - .6, z, rng.uniform(.85, 1.35) * (1 + d / 2600))
-T = np.array(T, np.float32); print('plants', len(T), 'on rock', rk, 'bushes on the ground', nb)
+    if g > 3 and room(x, z, 6 + d / 130): grow(tree(HILL), x, float(map_coordinates(F, [[(z + FAR / 2) / 4 - .5], [(x + FAR / 2) / 4 - .5]], order=1)[0]) - .6, z, rng.uniform(.85, 1.35) * (1 + d / 2600))
+# keep the lookouts of src/main.js open: nothing tall at the eye or in the first stretch of its view
+T = np.array(T, np.float32)
+for x, z, yaw, pitch, *up in [[float(v) for v in m.split(',')] for m in re.findall(r'\[([^\]]*)\]', re.search(r'PLACES = \{(.*?)\}', open('src/main.js').read(), re.S)[1])]:
+    eye = max(float(at(G, x, z)), 0) + (up[0] if up else 1.7); ex, ez = T[:, 0] - x, T[:, 2] - z; f = ex * np.sin(yaw) - ez * np.cos(yaw); s = np.abs(ex * np.cos(yaw) + ez * np.sin(yaw)); big = np.isin(T[:, 5], [0, 1, 2, 3, 6, 7, 8]); tall = T[:, 1] + np.array([12, 14.5, 9, 12, 1.7, 2.1, 5.6, 15, 8.6, 1.3, 4.6])[T[:, 5].astype(int)] * T[:, 3]
+    T = T[~((tall > eye - 2.5) & (T[:, 1] < eye + 6) & ((np.hypot(ex, ez) < np.where(big, 8, 2.5)) | (big & (f > 0) & (f < 34) & (s < 5 + f * .42))))]
+print('plants', len(T), 'on rock', rk, 'bushes on the ground', nb)
 q = np.stack([np.round(T[:, 0] * 20), np.round(T[:, 1] * 20), np.round(T[:, 2] * 20), np.round(T[:, 3] * 1000), np.round(T[:, 4] * 1000), T[:, 5]], 1).astype(np.int16) if np.abs(T[:, [0, 2]]).max() * 20 < 32767 else None
 open('src/plants.js', 'w').write('// Where every plant stands, from tools/world.py: x y z in 1/20 m, size and turn in 1/1000, kind\nexport default "' + base64.b64encode(zlib.compress(q.T.tobytes(), 9)).decode() + '";\n')
 json.dump({'size': S, 'n': N, 'far': FAR, 'lo': -30, 'step': .003, 'flo': -50, 'fstep': .01, 'dstep': .0006, 'source': [round(SRC[0], 2), SRC[1]], 'flow': Q, 'fallZ': land.FALL_Z,

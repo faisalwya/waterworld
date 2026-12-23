@@ -11,7 +11,7 @@ Open `index.html` through any web server (for example `python3 -m http.server`).
 | `src/water.js` | The live water: a shallow-water simulation of the whole 512 m valley, a cell every 50 cm, on the graphics card. Also wind ripples and the light they focus on the bed |
 | `src/surface.js` | How water looks: refraction, colour with depth, reflections, foam, the great fall, spray, drifting petals |
 | `src/ground.js` | Terrain, sand, travertine and the carved limestone |
-| `src/forest.js` | Trees, palms, undergrowth, grass |
+| `src/forest.js` | Eleven kinds of plant, from flowering trees to hanging vines, and grass |
 | `src/light.js`, `src/post.js` | Sun, moon, sky, clouds, shadows, haze, shafts of light, tone |
 | `src/main.js` | The frame, walking, wading, swimming, diving, flying, controls |
 | `tools/` | Python and C that made the land, rocks, plants and the river's settled state |

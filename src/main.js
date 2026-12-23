@@ -97,7 +97,7 @@ async function boot() {
     G.aim(cam.position, fr); surface.aim(cam.position, fr); forest.aim(cam.position, fr);
     const fx = Math.sin(me.yaw) * 26, fz = -Math.cos(me.yaw) * 26, gx = me.x + fx, gz = me.z + fz; U.uNearAt.value.set(Math.round(gx * 2) / 2, Math.round(gz * 2) / 2, 124); if (y - land(me.x, me.z) < 60) cast(0, gx, land(gx, gz) + 4, gz, 46, 160); if (turned || fresh) cast(1, 0, 22, 0, 330, 520);
     R.setRenderTarget(A); R.setClearColor(0, 1); R.clear(); draw(sky, A); R.render(scene, cam); draw(copy, B); R.setRenderTarget(B); R.render(over, cam);
-    const want = light.exposure * (under ? 1.9 : 1), k = 1 - Math.exp(-real * 2.2); post.u.uExp.value = fresh ? want : post.u.uExp.value + (want - post.u.uExp.value) * k; post.run(B.texture, null); fresh = false; frames++;
+    const want = light.exposure * (under ? 1.9 : 1 + .75 * forest.deep), k = 1 - Math.exp(-real * 2.2); post.u.uExp.value = fresh ? want : post.u.uExp.value + (want - post.u.uExp.value) * k; post.run(B.texture, null); fresh = false; frames++;
     sound.set({ fall: Math.hypot(me.x - surface.pool[0], me.z - surface.pool[2], me.y - 34), flow: post.u.uMist.value.w, sea: Math.max(0, 95 - me.z), stream: Math.hypot(water.probes[1], water.probes[2]), under, swell: water.u.uSwell.value, side: Math.sin(Math.atan2(surface.pool[0] - me.x, me.z - surface.pool[2]) - me.yaw) });
   }
   const tick = t => { requestAnimationFrame(tick); const ms = Math.min(200, t - last || 16); last = t; if (document.hidden || self.TEST) return; frame(Math.min(ms, 66) / 1000, ms / 1000); ema += (ms - ema) * .06;
