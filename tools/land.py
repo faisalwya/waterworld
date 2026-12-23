@@ -1,0 +1,115 @@
+"""The land. One function gives the ground height anywhere: x runs east, z runs south to the sea, y=0 is sea level.
+
+A plateau river drops over a cliff into a plunge pool, runs down a flight of travertine terraces, crosses a wooded
+flat and enters a lagoon held behind a sandbar. Beyond the bar the floor falls away to open water."""
+import numpy as np
+from noise import noise, fbm, ridged, ss, mix, smin, smax, cells
+
+SIZE = 512.0          # metres covered by the live valley, centred on 0,0
+N = 1024              # samples across it
+FAR = 4096.0          # metres covered by the surrounding land
+FN = 1024
+FALL_Z = -188.0       # the lip of the great fall
+STEP = 2.9            # height of one terrace
+
+
+def river_x(z):
+    """Where the river runs, as x for a given z."""
+    m = ss(FALL_Z - 6, FALL_Z + 50, z)
+    up = -8 + 14 * np.sin((z - FALL_Z) / 70)
+    down = -8 + 25 * np.sin((z - FALL_Z) / 47.) * ss(FALL_Z, FALL_Z + 60, z) + 7 * np.sin((z - FALL_Z) / 17.)*ss(FALL_Z+10, FALL_Z + 70, z)
+    return mix(up, down, m)
+
+
+def coast(x):
+    """z of the shoreline."""
+    a = np.abs(x)
+    near = 44 + 26 * np.exp(-((x + 118) / 46) ** 2) - 12 * np.exp(-((x - 62) / 50) ** 2) + 5 * np.sin(x / 23.)
+    arms = 105 * ss(135, 215, -x) + 85 * ss(150, 225, x)
+    wide = 40 + 260 * noise(x / 620 + .3, x * 0 + .7, 3) + 90 * noise(x / 170, x * 0 + .2, 4)
+    return mix(near + arms, wide, ss(240, 520, a))
+
+
+def ground(x, z, detail=True):
+    x = np.asarray(x, np.float32); z = np.asarray(z, np.float32)
+    m = {}
+    a = np.abs(x)
+    # ---- the sea floor and the shore
+    d = z - coast(x) + 7 * fbm(x / 38, z / 38, 3, 2)          # metres seaward of the shoreline
+    lag = -4.6 * ss(0, 62, d) - .9 * ss(0, 16, d)              # the lagoon
+    deep = -15 * ss(95, 210, d) - 24 * ss(230, 1200, d)
+    sea = lag + deep
+    bx, bz = x - 6, z + 12                                    # sandbar: an arc round the river mouth
+    r = np.hypot(bx, bz * 1.02); ang = np.arctan2(bx, bz)
+    bar = np.exp(-((r - 163 - 6 * noise(ang * 5, ang * 0, 8)) / 15.) ** 2)
+    ridge = 6.7 + 1.1 * noise(ang * 3.1 + 2, ang * 0 + 5, 9) - 5.2 * np.exp(-((ang - .34) / .085) ** 2) - 2.2 * ss(.75, 1.25, np.abs(ang))
+    sea = sea + bar * np.maximum(0, ridge) * ss(60, 100, d)
+    reef = ss(.18, .5, fbm(x / 26, z / 26, 3, 14)) * ss(26, 50, d) * ss(150, 100, d)
+    sea = sea + reef * 1.1 * np.abs(noise(x / 3.1, z / 3.1, 15)) + reef * .5
+    # ---- the valley: how high its floor stands at each z
+    up = np.clip(44 - z, 0, None)
+    terr_top = 31.0
+    t = ss(18, FALL_Z + 36, z)                                 # 0 at the flat, 1 at the plunge pool
+    trend = np.interp(z, [-1000, FALL_Z + 38, FALL_Z + 60, -70, -10, 24, 44, 60], [terr_top, terr_top, terr_top - 3.2, 11.5, 2.6, 1.0, .1, -1])
+    rx = river_x(z); dx = x - rx; adx = np.abs(dx)
+    # terraces: a falling ramp with a wandering edge, cut into level pools with a raised lip
+    wob = 4.1 * noise(x / 15, z / 15, 21) + 1.7 * noise(x / 6.2, z / 6.2, 22) + .5 * noise(x / 2.4, z / 2.4, 23)
+    f1, f2, _ = cells(x / 15 + .06 * wob, z / 13 + .06 * wob, 6); wob = wob * .75 - 7.5 * ss(.05, .95, f1) + 3
+    s = np.interp(z + wob * 1.35 + .012 * dx ** 2 * ss(60, 20, adx), [-1000, FALL_Z + 38, FALL_Z + 60, -70, -10, 24], [terr_top, terr_top, terr_top - 3.2, 11.5, 2.6, 1.0]) / STEP
+    L = np.floor(s); f = s - L
+    lip = .34 * np.exp(-(f / .10) ** 2); bowl = -1.15 * ss(.07, .34, f) * (1 - .75 * ss(.62, .84, f)); wall = ss(.86, .995, f)
+    tz = STEP * (L + wall) + (lip + bowl) * (1 - wall) + wall * .34
+    zone = ss(-6, -30, z) * ss(FALL_Z + 27, FALL_Z + 44, z)
+    width = 24 + 7 * noise(z / 26, z * 0, 24) + 4 * ss(-60, -130, z)
+    interr = zone * ss(width + 6, width - 5, adx)
+    # the ordinary river bed between and after them
+    rw = 6.5 + 2.5 * noise(z / 21, z * 0 + 3, 25) + 5 * ss(10, 44, z)
+    bed = trend - 1.15 * ss(rw + 5, rw - 2.5, adx) - .25 * np.abs(noise(x / 2.7, z / 2.7, 26))
+    flat = trend + 1.1 * ss(rw, rw + 9, adx) + .9 * fbm(x / 21, z / 21, 3, 27) + 3.0 * ss(18, 70, adx)
+    floor = np.where(adx < rw + 5, mix(bed, flat, ss(rw - 1, rw + 5, adx)), flat)
+    floor = mix(floor, tz, interr)
+    banks = interr * 0 + zone * ss(width - 2, width + 8, adx) * 1.4
+    floor = floor + banks
+    # the plunge pool: a deep bowl under the fall
+    pr = np.hypot((x - river_x(np.float32(FALL_Z + 17))) / 1.35, z - (FALL_Z + 19)) + 1.6 * noise(x / 7, z / 7, 28)
+    floor = mix(floor, 31.0 - 4.6 * ss(17, 5, pr), ss(24, 15, pr))
+    # valley sides climb to wooded shoulders, then cliffs (cliffs themselves are rock pieces set into these slopes)
+    half = 74 + 20 * noise(z / 85, z * 0 + 9, 29) - 18 * ss(-90, -180, z) + 30 * ss(-20, 40, z)
+    side = ss(half - 32, half + 62, a + 9 * fbm(x / 33, z / 33, 3, 30))
+    hills = 34 + 34 * fbm(x / 88, z / 88, 4, 31) + 24 * ss(0, -180, z)
+    land = floor + side * hills * ss(60, -10, z - .25 * (a - 90)) + side * 9
+    # the plateau the river comes from, and the edge it falls over
+    lipz = FALL_Z + .0042 * dx ** 2 * ss(90, 30, adx) + 2.2 * noise(x / 9, x * 0 + 1, 32) + 26 * ss(40, 110, adx)
+    pw = 6 + 1.5 * noise(z / 15, z * 0 + 6, 33)
+    plat = 62 + .035 * (FALL_Z - z) + 11 * ss(9, 60, adx) + 5 * fbm(x / 35, z / 35, 3, 34) * ss(6, 30, adx) - 1.5 * ss(pw + 3.5, pw - 2, adx) + 40 * ss(-215, -330, z) * ss(20, 80, adx)
+    plat = plat - .9 * ss(3, 0, np.abs(dx - 9.5) / 1.6) * ss(FALL_Z - 16, FALL_Z - 4, z)   # a second, smaller notch in the lip
+    cliff = ss(lipz + 2.4, lipz - .8, z)
+    land = mix(land, np.maximum(plat, land), cliff)
+    # ---- far country: karst hills, steep and rounded, in ranks
+    fa = ss(215, 420, a) ; fz = ss(-235, -420, z); out = np.maximum(fa, fz)
+    inland = ss(0, 420, -d); wx = x + 22 * noise(x / 70, z / 70, 44); wz = z + 22 * noise(x / 70, z / 70, 45)
+    def towers(c, seed, hi, share):          # steep-sided hills with rounded heads, each its own height
+        f1, _, i = cells(wx / c, wz / c, seed); R = .36 + .22 * i; tall = hi * (.35 + .65 * ((i * 7.3) % 1)) * (((i * 13.7) % 1) < share)
+        return tall * (1 - ss(.35, 1.0, f1 / R) * .92 - .08 * np.minimum(1, (f1 / R) ** 2))
+    karst = 14 + 10 * fbm(x / 120, z / 120, 3, 46) + smax(towers(150, 40, 175, .72) * (.4 + .8 * inland), towers(88, 41, 95, .7), 12) + 13 * fbm(x / 30, z / 30, 4, 42)
+    karst = karst + 210 * ss(500, 1700, -d) * ridged(x / 700, z / 700, 5, 43) ** 2
+    land = mix(land, np.maximum(karst * ss(0, 60, -d), land * .4), out)
+    # ---- join land and sea along the beach
+    beach = np.interp(-d, [-200, 0, 10, 30, 60], [-2, .0, .75, 1.9, 2.4])
+    k = ss(4, 34 , -d); land_ = np.where(d > 0, 0, mix(beach, land, np.maximum(k, ss(rw + 9, rw + 1, adx) * ss(-2, 16, -d) * ss(200, 100, a))))
+    h = np.where(d > 0, sea, land_)
+    # the river keeps a channel through the beach into the lagoon
+    ch = ss(rw + 7, rw - 2, adx) * ss(18, 40, z) * ss(128, 66, z) * ss(200, 100, a)
+    h = np.minimum(h, mix(h, np.interp(z, [18, 44, 66, 128], [.05, -.75, -1.5, -4]), ch))
+    if detail:
+        dry = ss(-.4, 1.2, h)
+        h = h + .10 * fbm(x / 4, z / 4, 3, 50) * dry * (1 - .7 * interr) + .05 * noise(x / 1.4, z / 1.4, 53) * (1 - dry * .5)
+    m['travertine'] = np.maximum(interr, ss(26, 18, pr) * .55) * (cliff < .5)
+    m['terr'] = interr
+    m['d'] = d; m['adx'] = adx; m['rw'] = rw; m['cliff'] = cliff; m['reef'] = reef; m['side'] = side
+    return h.astype(np.float32), m
+
+
+def grid(size, n):
+    c = (np.arange(n) + .5) * size / n - size / 2
+    return np.meshgrid(c.astype(np.float32), c.astype(np.float32))      # x across, z down

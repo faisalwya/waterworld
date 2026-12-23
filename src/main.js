@@ -1,0 +1,109 @@
+// Water valley. Starts everything, moves the eye, and runs the frame.
+import * as THREE from 'three';
+import { common, quad, passes, makeLight, backdrop } from './light.js';
+import { Water } from './water.js';
+import { makeGround, unpack } from './ground.js';
+import { makeSurface } from './surface.js';
+import { makeForest } from './forest.js';
+import { makePost } from './post.js';
+import { makeSound } from './sound.js';
+
+const $ = id => document.getElementById(id), phone = matchMedia('(pointer:coarse)').matches && Math.min(innerWidth, innerHeight) < 820, base = new URL('..', import.meta.url), url = f => new URL('assets/' + f, base).href;
+const say = (t, p) => { $('msg').textContent = t; if (p != null) $('bar').style.width = p * 100 + '%'; }, rest = () => new Promise(r => setTimeout(r)), clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const EYE = 1.68;
+// where to stand: x, z, turn (0 looks up the valley), tilt, and a height above the ground for places seen from the air
+const PLACES = { Valley: [30, 172, -.16, -.10, 34], Fall: [17, -150, -.72, .16], Terraces: [6, -14, -.12, -.12, 13], Lagoon: [22, 48, 2.72, -.05], Reef: [-20, 120, 2.6, -.18, 5] };
+
+boot().catch(e => { console.error(e); $('load').classList.add('bad'); say(e.message.startsWith('This') ? e.message : 'The valley could not start. ' + e.message); });
+
+async function pixels(name) { const b = await createImageBitmap(await (await fetch(url(name))).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), c = new OffscreenCanvas(b.width, b.height), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(b, 0, 0); return g.getImageData(0, 0, b.width, b.height).data; }
+const heights = (d, lo, step) => { const h = new Float32Array(d.length / 4); for (let i = 0; i < h.length; i++) h[i] = lo + (d[i * 4] * 256 + d[i * 4 + 1]) * step; return h; };
+
+async function boot() {
+  const canvas = $('view'); let R; try { R = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: !!self.TEST }); } catch { throw Error('This browser has 3D graphics turned off, so the valley cannot be drawn.'); }
+  if (!R.getContext().getExtension('EXT_color_buffer_float')) throw Error('This device cannot run the water simulation: its graphics lack the precision it needs.');
+  R.autoClear = false; R.outputColorSpace = THREE.LinearSRGBColorSpace; R.info.autoReset = false; const draw = passes(R);
+  say('Fetching the valley', .1);
+  const img = async (f, o = {}) => { const t = await new THREE.TextureLoader().loadAsync(url(f)); t.flipY = false; t.colorSpace = THREE.NoColorSpace; if (!o.once) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = phone ? 3 : 8; if (o.flat) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; } return t; };
+  const [info, landP, solidP, farP, wet, stream, cover, relief, foam, leaves, rocks, plants] = await Promise.all([fetch(url('world.json')).then(r => r.json()), pixels('land.png'), pixels('solid.png'), pixels('far.png'), pixels('water.png'), pixels('stream.png'), img('cover.png', { once: true }), img('relief.webp'), img('foam.webp'), img('leaves.webp', { once: true }), import('./rocks.js').then(m => unpack(m.list, m.default)), import('./plants.js').then(m => m.default)]);
+  const ground = heights(landP, info.lo, info.step), solid = heights(solidP, info.lo, info.step), far = heights(farP, info.flo, info.fstep), depth = heights(wet, 0, info.dstep), flow = new Float32Array(depth.length * 2); for (let i = 0; i < depth.length; i++) { flow[i * 2] = (stream[i * 4] - 128) / 15; flow[i * 2 + 1] = (stream[i * 4 + 1] - 128) / 15; }
+  say('Letting the river run', .45); await rest();
+
+  // ---- what the shaders share
+  const V3 = () => new THREE.Vector3(), SH = phone ? 1024 : 2048, U = { uEye: { value: V3() }, uL: { value: V3() }, uSun: { value: V3() }, uSH: { value: [V3(), V3(), V3(), V3()] }, uSunDir: { value: V3() }, uMoonDir: { value: V3() }, uTime: { value: 0 }, uNight: { value: 0 }, uHaze: { value: 1 / 4200 }, uWarm: { value: 0 }, tSky: { value: null }, tAir: { value: null }, tSh0: { value: null }, tSh1: { value: null }, uM0: { value: new THREE.Matrix4() }, uM1: { value: new THREE.Matrix4() }, uShS: { value: new THREE.Vector2(1 / SH, 1 / SH) }, uNearAt: { value: new THREE.Vector3(0, 0, 110) } };
+  const sh = [0, 1].map(() => { const t = new THREE.WebGLRenderTarget(SH, SH, { format: THREE.RedFormat, type: THREE.UnsignedByteType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); t.depthTexture = new THREE.DepthTexture(SH, SH); return t; }), scene = new THREE.Scene(), over = new THREE.Scene(), shadow = [new THREE.Scene(), new THREE.Scene()]; U.tSh0.value = sh[0].depthTexture; U.tSh1.value = sh[1].depthTexture; [scene, over, ...shadow].forEach(s => { s.matrixAutoUpdate = false; });
+  const water = new Water(R, draw, info, solid, depth, flow, phone), tex = { cover, relief, foam, leaves }, G = makeGround({ R, draw, U, info, ground, solid, far, water, tex, scene, shadow, phone }); G.build(rocks);
+  say('Lighting the sky', .65); await rest(); const light = makeLight(R, draw, U, phone); U.tAir.value = light.air.texture;
+  const surface = makeSurface({ U, info, ground: G, water, solid, tex, scene: over, phone, R, draw });
+  say('Growing the forest', .8); await rest(); const forest = await makeForest({ R, U, ground: G, plants, tex, scene, shadow, phone }), post = makePost({ U, draw, phone });
+  post.u.uMist.value.set(surface.pool[0], 31, surface.pool[2] + 8, 1);
+  const sky = quad(backdrop, U), copy = quad(`precision highp float;uniform sampler2D tCol;uniform highp sampler2D tDep;in vec2 vUv;out vec4 o;void main(){ivec2 c=ivec2(gl_FragCoord.xy);o=texelFetch(tCol,c,0);gl_FragDepth=texelFetch(tDep,c,0).r;}`, U, { depthTest: true, depthWrite: true, depthFunc: THREE.AlwaysDepth });
+
+  // ---- size and quality
+  let A, B, W, H, scale = 1, level = -1; const HF = THREE.HalfFloatType, caps = phone ? 1.25 : 1.5, names = ['Auto', 'High', 'Medium', 'Low'], fixed = [0, 1, .72, .5]; let q = 0;
+  const cam = new THREE.PerspectiveCamera(58, 1, .2, 14000);
+  function size() { const w = Math.max(2, innerWidth), h = Math.max(2, innerHeight), d = Math.min(devicePixelRatio || 1, caps) * scale; R.setPixelRatio(1); W = Math.round(w * d) & ~1; H = Math.round(h * d) & ~1; R.setSize(W, H, false); A?.dispose(); B?.dispose(); const o = { type: HF, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }; A = new THREE.WebGLRenderTarget(W, H, { ...o, samples: phone ? 2 : 4 }); A.depthTexture = new THREE.DepthTexture(W, H); B = new THREE.WebGLRenderTarget(W, H, o); B.depthTexture = new THREE.DepthTexture(W, H); U.tCol.value = A.texture; U.tDep.value = A.depthTexture; U.uRes.value.set(W, H); post.size(W, H); cam.aspect = w / h; cam.fov = w < h ? 72 : 58; cam.updateProjectionMatrix(); }
+  addEventListener('resize', size); size();
+
+  // ---- where you are
+  const me = { x: 0, z: 0, y: 0, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0, fly: false, bob: 0, swim: 0, onGround: true, dive: 0 }, keys = new Set(), stick = { x: 0, y: 0, up: 0 }; let time = 8.4, playing = false, splash = null, last = 0, frames = 0;
+  const mode = f => { me.fly = f; $('mWalk').setAttribute('aria-pressed', !f); $('mFly').setAttribute('aria-pressed', f); hint(); }, coarse = matchMedia('(pointer:coarse)').matches;
+  const hint = () => { $('hint').textContent = coarse ? `Thumb pad to ${me.fly ? 'fly' : 'walk'}, drag to look. Tap the water to stir it.` : me.fly ? 'Drag to look, WASD to fly, E and Q to rise and sink, Shift for speed. Click the water to stir it.' : 'Drag to look, WASD to walk, Shift to run, Space to jump. In deep water you swim: hold C to dive. Click the water to stir it.'; };
+  const go = n => { const [x, z, yaw, pitch, up] = PLACES[n]; Object.assign(me, { x, z, yaw, pitch, vx: 0, vy: 0, vz: 0, dive: 0 }); me.y = (up ? Math.max(G.at(x, z), 0) + up : Math.max(G.at(x, z) + EYE, .3)); mode(!!up); fresh = true; }; let fresh = true;
+  $('places').innerHTML = Object.keys(PLACES).map(n => `<button>${n}</button>`).join(''); $('places').onclick = e => { if (e.target.tagName === 'BUTTON') go(e.target.textContent); };
+  const setTime = h => { time = (h + 24) % 24; $('time').value = time; const m = Math.round(time * 60) % 1440; $('clock').textContent = String(m / 60 | 0).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+  $('time').oninput = e => { setTime(+e.target.value); used(); }; $('play').onclick = () => { playing = !playing; $('play').setAttribute('aria-pressed', playing); }; $('mWalk').onclick = () => { if (me.fly) { mode(false); me.vy = 0; } }; $('mFly').onclick = () => mode(true);
+  const river = v => { water.u.uSrc.value.w = v; $('river').value = v; $('river').setAttribute('aria-valuetext', v ? v + ' cubic metres a second' : 'dry'); }, swell = v => { water.u.uSwell.value = v; $('swell').value = v; };
+  $('river').oninput = e => { river(+e.target.value); used(); }; $('swell').oninput = e => { swell(+e.target.value); used(); };
+  $('reset').onclick = () => { water.reset(); river(info.flow); swell(1); setTime(8.4); go('Valley'); }; $('hide').onclick = () => document.body.classList.add('off'); $('show').onclick = () => document.body.classList.remove('off');
+  const sound = makeSound(); $('snd').onclick = () => $('snd').setAttribute('aria-pressed', sound.toggle()); $('qual').onclick = () => { q = (q + 1) % 4; $('qual').textContent = 'Quality: ' + names[q]; scale = q ? fixed[q] : .85; slow = 0; size(); };
+  let usedAt = 0; const used = () => { if (!usedAt) { usedAt = 1; setTimeout(() => document.body.classList.add('used'), 5000); } };
+
+  addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey || e.altKey) return; const typing = e.target.tagName === 'INPUT'; if (typing && e.code.startsWith('Arrow')) return; keys.add(e.code); if (e.code === 'Space' && e.target.tagName !== 'BUTTON') e.preventDefault(); if (e.code === 'KeyF' && !e.repeat) mode(!me.fly); if (e.code === 'KeyI' && !e.repeat) $('stats').hidden = !$('stats').hidden; if (/^(Key[WASD]|Arrow)/.test(e.code)) used(); }); addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
+  let drag = null; canvas.addEventListener('pointerdown', e => { if (drag) return; canvas.setPointerCapture(e.pointerId); drag = { id: e.pointerId, x: e.clientX, y: e.clientY, far: 0 }; document.activeElement?.blur?.(); });
+  canvas.addEventListener('pointermove', e => { if (!drag || e.pointerId !== drag.id) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; drag.far += Math.abs(dx) + Math.abs(dy); const k = coarse ? .0052 : .0032; me.yaw -= dx * k; me.pitch = clamp(me.pitch + dy * k, -1.5, 1.5); });
+  const drop = e => { if (!drag || e.pointerId !== drag.id) return; if (drag.far < 6 && e.type === 'pointerup') stir(e.clientX, e.clientY); drag = null; }; canvas.addEventListener('pointerup', drop); canvas.addEventListener('pointercancel', drop);
+  function stir(px, py) { const d = new THREE.Vector3(px / innerWidth * 2 - 1, 1 - py / innerHeight * 2, .5).unproject(cam).sub(cam.position).normalize(); let t = .5; for (let i = 0; i < 400; i++) { const x = cam.position.x + d.x * t, y = cam.position.y + d.y * t, z = cam.position.z + d.z * t; if (Math.abs(x) > 250 || Math.abs(z) > 250) { t *= 1.02; if (t > 700) return; continue; } const h = Math.max(G.at(x, z), z > 20 && G.at(x, z) < 0 ? 0 : -99); if (y < h + .1) { splash = { x, z, dx: d.x, dz: d.z, t: .22, r: clamp(t * .05, 1.3, 5) }; used(); return; } t += Math.max(.12, (y - h) * .3); } }
+  { const s = $('stick'), k = $('knob'); let id = null; const mv = e => { const b = s.getBoundingClientRect(); let x = (e.clientX - b.left) / b.width * 2 - 1, y = (e.clientY - b.top) / b.height * 2 - 1; const l = Math.max(1, Math.hypot(x, y)); stick.x = x / l; stick.y = y / l; k.style.transform = `translate(${stick.x * 32}px,${stick.y * 32}px)`; }; s.onpointerdown = e => { id = e.pointerId; s.setPointerCapture(id); mv(e); used(); }; s.onpointermove = e => { if (e.pointerId === id) mv(e); }; s.onpointerup = s.onpointercancel = () => { id = null; stick.x = stick.y = 0; k.style.transform = ''; }; for (const [b, v] of [['bUp', 1], ['bDown', -1]]) { $(b).onpointerdown = () => { stick.up = v; }; $(b).onpointerup = $(b).onpointercancel = $(b).onpointerleave = () => { stick.up = 0; }; } }
+
+  function move(dt) {
+    const K = c => keys.has(c) ? 1 : 0; let f = K('KeyW') + K('ArrowUp') - K('KeyS') - K('ArrowDown') - stick.y, s = K('KeyD') + K('ArrowRight') - K('KeyA') - K('ArrowLeft') + stick.x; const l = Math.max(1, Math.hypot(f, s)); f /= l; s /= l; const fast = K('ShiftLeft') || K('ShiftRight') || Math.hypot(stick.x, stick.y) > .97, sy = Math.sin(me.yaw), cy = Math.cos(me.yaw), P = water.probes, inside = Math.abs(me.x) < 250 && Math.abs(me.z) < 250, dep = inside ? P[0] : 0, cu = inside ? P[1] : 0, cw = inside ? P[2] : 0, eta = dep > .02 ? P[3] : -99;
+    if (me.fly) { const v = (fast ? 34 : 11) * (1 + Math.max(0, me.y - 20) / 60), cp = Math.cos(me.pitch), sp = Math.sin(me.pitch), up = K('KeyE') + K('Space') - K('KeyQ') - K('KeyC') + stick.up, k = 1 - Math.exp(-dt * 5); me.vx += ((sy * f * cp + cy * s) * v - me.vx) * k; me.vz += ((-cy * f * cp + sy * s) * v - me.vz) * k; me.vy += ((sp * f + up) * v - me.vy) * k; me.x = clamp(me.x + me.vx * dt, -1400, 1400); me.z = clamp(me.z + me.vz * dt, -1200, 1400); me.y += me.vy * dt; const g = land(me.x, me.z) + .5; if (me.y < g) { me.y = g; me.vy = Math.max(0, me.vy); } me.y = Math.min(me.y, 420); me.swim = 0; }
+    else { // on foot: the water slows you, then lifts you, and always carries you along with it
+      const swim = clamp((dep - 1.15) / .35, 0, 1); me.swim += (swim - me.swim) * (1 - Math.exp(-dt * 6)); const wade = clamp(dep / 1.2, 0, 1), v = (fast ? 4.6 : 1.9) * (1 - .62 * wade) * (1 - .1 * me.swim) + me.swim * .5, k = 1 - Math.exp(-dt * (me.onGround || dep > .4 ? 9 : 1.2)), drift = clamp(dep / 1.1, 0, 1) ** 1.6;
+      me.vx += (sy * f * v + cy * s * v + cu * drift - me.vx) * k; me.vz += (-cy * f * v + sy * s * v + cw * drift - me.vz) * k;
+      const here = G.at(me.x, me.z), feet = Math.max(here, me.swim > .5 ? eta - 1.5 : -99), free = (x, z) => Math.abs(x) < 249 && Math.abs(z) < 249 && G.at(x, z) - Math.max(feet, me.y - EYE) < .55 + .3 * Math.hypot(x - me.x, z - me.z), n = .32, L = Math.hypot(me.vx, me.vz) || 1; let nx = me.x + me.vx * dt, nz = me.z + me.vz * dt; const px = nx + me.vx / L * n, pz = nz + me.vz / L * n;
+      if (!free(px, pz)) { if (free(px, me.z)) { nz = me.z; me.vz = 0; } else if (free(me.x, pz)) { nx = me.x; me.vx = 0; } else { nx = me.x; nz = me.z; me.vx = me.vz = 0; } } me.x = nx; me.z = nz;
+      const g = G.at(nx, nz) + EYE, down = K('KeyC') || K('KeyQ') || stick.up < 0, up = K('Space') || stick.up > 0; me.bob += L * dt * (me.onGround ? 1 : 0); const step = me.onGround && L > .4 && me.swim < .5 ? Math.sin(me.bob * 3.6) * .022 : 0;
+      if (me.swim > .5) { me.dive = clamp(me.dive + (down ? 1.5 : up || me.pitch > -.2 ? -1.1 : Math.max(0, -Math.sin(me.pitch) * f) * 1.4 - .25) * dt, 0, Math.max(0, dep - .5)); const t = Math.max(eta + .20 - me.dive, g - EYE + .35); me.vy = (t - me.y) * 4.5; me.y += me.vy * dt; me.onGround = false; }
+      else { me.dive = 0; if (me.onGround) { if (up) { me.vy = 4.3; me.onGround = false; me.y += .02; } else if (me.y - g > .55) me.onGround = false; else { me.y += (g + step - me.y) * (1 - Math.exp(-dt * 13)); me.vy = 0; } } if (!me.onGround) { me.vy -= 9.81 * dt * (1 - .8 * clamp(dep / 1.4, 0, 1)); me.y += me.vy * dt; if (me.y <= g) { me.y = g; me.onGround = true; me.vy = 0; } } } }
+    // the body pushes water aside, and a click stirs it
+    const p = water.u.uPoke.value, w = water.u.uPokeV.value, sp = Math.hypot(me.vx - cu, me.vz - cw); if (!me.fly && dep > .08 && sp > .3) { p[0].set(me.x, me.z, .75, -.35 * sp * Math.min(1, dep)); w[0].set((me.vx - cu) * 5, (me.vz - cw) * 5, 0, 0); } else p[0].z = 0;
+    if (splash) { p[1].set(splash.x, splash.z, splash.r, 4.2 * splash.r / 1.6); w[1].set(splash.dx * 9, splash.dz * 9, 0, 0); splash.t -= dt; if (splash.t <= 0) { splash = null; p[1].z = 0; } }
+  }
+  const land = (x, z) => { if (Math.abs(x) < 255 && Math.abs(z) < 255) return G.at(x, z); const u = (x + 2048) / 4 - .5, v = (z + 2048) / 4 - .5, i = clamp(u | 0, 0, 1022), j = clamp(v | 0, 0, 1022), a = u - i, b = v - j; return (far[j * 1024 + i] * (1 - a) + far[j * 1024 + i + 1] * a) * (1 - b) + (far[(j + 1) * 1024 + i] * (1 - a) + far[(j + 1) * 1024 + i + 1] * a) * b; };
+
+  // ---- shadows
+  const sc = new THREE.OrthographicCamera(), bias = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1);
+  function cast(i, x, y, z, r, depth) { const L = U.uL.value, t = 2 * r / SH, up = Math.abs(L.y) > .99 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0), X = new THREE.Vector3().crossVectors(up, L).normalize(), Y = new THREE.Vector3().crossVectors(L, X), c = new THREE.Vector3(x, y, z), a = Math.round(c.dot(X) / t) * t, b = Math.round(c.dot(Y) / t) * t, d = c.dot(L); c.set(0, 0, 0).addScaledVector(X, a).addScaledVector(Y, b).addScaledVector(L, d); Object.assign(sc, { left: -r, right: r, top: r, bottom: -r, near: 0, far: depth * 2 }); sc.position.copy(c).addScaledVector(L, depth); sc.up.copy(up); sc.lookAt(c); sc.updateProjectionMatrix(); sc.updateMatrixWorld(); R.setRenderTarget(sh[i]); R.setClearColor(0, 1); R.clear(); R.render(shadow[i], sc); (i ? U.uM1 : U.uM0).value.copy(bias).multiply(sc.projectionMatrix).multiply(sc.matrixWorldInverse); }
+
+  // ---- the frame
+  const fr = new THREE.Frustum(), pv = new THREE.Matrix4(); let slow = 0, ema = 16, good = 0;
+  function frame(dt, real = dt) {
+    U.uTime.value += dt; if (playing) setTime(time + dt * .06); const turned = light.set(time); if (fresh) light.paint(true); else light.paint(false); light.u.uDrift.value = U.uTime.value * 7; R.info.reset();
+    move(dt); water.frame(dt, phone ? 2 : 4); U.tE.value = water.tE; U.tF.value = water.tF; U.tV.value = water.tV; surface.petals(dt); water.probe([[me.x, me.z], [me.x + 6, me.z], [me.x - 6, me.z], [me.x, me.z + 6], [me.x, me.z - 6], [surface.pool[0], -191], [0, 0], [0, 0]]);
+    const y = me.y + (me.swim > .5 && me.dive < .1 ? Math.sin(U.uTime.value * 1.5) * .05 : 0); cam.near = me.fly ? .4 : .16; cam.position.set(me.x, y, me.z); cam.rotation.set(me.pitch, -me.yaw, 0, 'YXZ'); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); U.uEye.value.copy(cam.position); pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); fr.setFromProjectionMatrix(pv); U.uVP.value.copy(pv); U.uInv.value.copy(pv).invert(); U.uNF.value.set(cam.near, cam.far);
+    const under = Math.abs(me.x) < 254 && Math.abs(me.z) < 254 && water.probes[0] > .3 && y < water.probes[3] - .02; U.uUnder.value = under ? 1 : 0; post.u.uEta.value = water.probes[3]; const morn = Math.exp(-(((time - 6.9) / 1.5) ** 2)) + .10 * Math.exp(-(((time - 17.6) / 1.3) ** 2)); post.u.uMorn.value = morn; post.u.uMist.value.w = clamp(water.probes[20] * Math.abs(water.probes[22]) * 1.6, 0, 1.5);
+    G.aim(cam.position, fr); surface.aim(cam.position, fr); forest.aim(cam.position, fr);
+    const fx = Math.sin(me.yaw) * 26, fz = -Math.cos(me.yaw) * 26, gx = me.x + fx, gz = me.z + fz; U.uNearAt.value.set(Math.round(gx * 2) / 2, Math.round(gz * 2) / 2, 124); if (y - land(me.x, me.z) < 60) cast(0, gx, land(gx, gz) + 4, gz, 46, 160); if (turned || fresh) cast(1, 0, 22, 0, 330, 520);
+    R.setRenderTarget(A); R.setClearColor(0, 1); R.clear(); draw(sky, A); R.render(scene, cam); draw(copy, B); R.setRenderTarget(B); R.render(over, cam);
+    const want = light.exposure * (under ? 1.9 : 1), k = 1 - Math.exp(-real * 2.2); post.u.uExp.value = fresh ? want : post.u.uExp.value + (want - post.u.uExp.value) * k; post.run(B.texture, null); fresh = false; frames++;
+    sound.set({ fall: Math.hypot(me.x - surface.pool[0], me.z - surface.pool[2], me.y - 34), flow: post.u.uMist.value.w, sea: Math.max(0, 95 - me.z), stream: Math.hypot(water.probes[1], water.probes[2]), under, swell: water.u.uSwell.value, side: Math.sin(Math.atan2(surface.pool[0] - me.x, me.z - surface.pool[2]) - me.yaw) });
+  }
+  const tick = t => { requestAnimationFrame(tick); const ms = Math.min(200, t - last || 16); last = t; if (document.hidden || self.TEST) return; frame(Math.min(ms, 66) / 1000, ms / 1000); ema += (ms - ema) * .06;
+    if (!q && frames > 60) { if (ema > 24) { slow++; good = 0; } else if (ema < 14) { good++; slow = 0; } else slow = good = 0; if (slow > 40 && scale > .45) { scale = Math.max(.45, scale * .85); slow = 0; size(); } if (good > 600 && scale < 1) { scale = Math.min(1, scale * 1.1); good = 0; size(); } }
+    if (!$('stats').hidden && frames % 15 === 0) $('stats').textContent = `${(1000 / ema).toFixed(0)} frames a second, ${W} x ${H}\n${(R.info.render.triangles / 1e6).toFixed(2)} M triangles, ${R.info.render.calls} draws\nwater here ${water.probes[0].toFixed(2)} m deep, moving ${Math.hypot(water.probes[1], water.probes[2]).toFixed(2)} m/s`; };
+  go('Valley'); setTime(8.4); hint(); say('Ready', 1); const hot = self.claude?.hot, back = d => { if (d?.me) { Object.assign(me, d.me); mode(d.me.fly); setTime(d.time); river(d.river); swell(d.swell); fresh = true; } }; hot?.snapshot?.(() => ({ me: { x: me.x, y: me.y, z: me.z, yaw: me.yaw, pitch: me.pitch, fly: me.fly }, time, river: water.u.uSrc.value.w, swell: water.u.uSwell.value })); hot?.ready ? hot.ready(back) : back(hot?.data);
+  if (self.TEST) self.vale = { R, U, me, water, light, post, surface, forest, G, go, setTime, river, swell, frame, stir, mode, keys, cam, size, setScale(s) { scale = s; size(); }, fresh() { fresh = true; } }; else frame(.016);
+  $('ui').hidden = false; $('load').classList.add('done'); setTimeout(() => $('load').remove(), 1000); requestAnimationFrame(tick);
+}

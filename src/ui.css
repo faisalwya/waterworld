@@ -1,0 +1,38 @@
+:root{color-scheme:dark;--ink:#f3fbfb;--deep:#0b2f38;--glass:rgba(8,38,46,.50);--line:rgba(214,246,246,.24);--sun:#ffd79a}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#5d99a6;color:var(--ink);font:500 15px/1.35 Figtree,system-ui,sans-serif;-webkit-user-select:none;user-select:none;overscroll-behavior:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+button{font:inherit;color:inherit;background:none;border:0;min-height:44px;padding:0 13px;border-radius:12px;cursor:pointer;white-space:nowrap}
+button:hover{background:rgba(220,250,250,.13)}
+button[aria-pressed=true]{background:var(--ink);color:var(--deep)}
+:focus-visible{outline:2px solid var(--sun);outline-offset:2px}
+[hidden]{display:none!important}
+#load{position:fixed;inset:0;z-index:5;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;background:linear-gradient(#8fc0dc,#d5e8e6 44%,#3f9aa0 44.3%,#0f4d5c);transition:opacity .9s;font-size:17px}
+#load i{display:block;width:min(260px,70vw);height:3px;background:rgba(255,255,255,.3);border-radius:3px;overflow:hidden}
+#bar{display:block;height:100%;width:0;background:#fff}
+#load.done{opacity:0;pointer-events:none}#load.bad i{display:none}#load p{margin:0;max-width:34ch}
+#ui{position:fixed;inset:auto 0 0;padding:0 14px calc(14px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:10px;pointer-events:none}
+#ui>*{pointer-events:auto}
+#hint{margin:0;pointer-events:none;text-align:center;text-shadow:0 1px 10px rgba(0,30,38,.8);transition:opacity .8s;font-size:16px;text-wrap:balance}
+.used #hint{opacity:0}
+#dock{display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap;justify-content:center;max-width:1000px;padding:7px 10px;border-radius:18px;background:var(--glass);backdrop-filter:blur(14px) saturate(1.2);-webkit-backdrop-filter:blur(14px) saturate(1.2);border:1px solid var(--line)}
+#dock>div{display:flex;align-items:center;gap:2px}
+label{display:flex;align-items:center;gap:10px;padding:0 6px}
+#clock{font-variant-numeric:tabular-nums;width:3.1em;font-weight:600}
+#dock input{appearance:none;-webkit-appearance:none;background:none;height:44px;margin:0;cursor:pointer;width:104px}
+#dock #time{width:min(250px,44vw)}
+#dock input::-webkit-slider-runnable-track{height:5px;border-radius:5px;background:var(--t,rgba(220,250,250,.34))}
+#dock input::-moz-range-track{height:5px;border-radius:5px;background:var(--t,rgba(220,250,250,.34))}
+#time{--t:linear-gradient(90deg,#14264a 20%,#ee9a6a 27%,#a8d3ea 37%,#d9edf4 52%,#a8d3ea 66%,#f0884a 74%,#14264a 82%)}
+#dock input::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;margin-top:-7.5px;border-radius:50%;background:var(--ink);box-shadow:0 1px 6px rgba(0,24,30,.5)}
+#dock input::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:50%;background:var(--ink)}
+#play{padding:0;width:44px;display:grid;place-items:center}#play svg{width:16px;fill:currentColor}#play .p2,#play[aria-pressed=true] .p1{display:none}#play[aria-pressed=true] .p2{display:block}
+#show{display:none}.off #dock,.off #hint{display:none!important}.off #show{display:block;align-self:flex-end;background:var(--glass)}
+#stick{display:none;position:absolute;left:18px;bottom:calc(100% + 8px);width:104px;height:104px;border-radius:50%;background:rgba(8,38,46,.28);border:1px solid var(--line);touch-action:none}
+#knob{position:absolute;inset:30px;border-radius:50%;background:rgba(243,251,251,.8)}
+#lift{display:none;position:absolute;right:18px;bottom:calc(100% + 8px);gap:8px}#lift button{background:var(--glass);border:1px solid var(--line);touch-action:none}
+@media (pointer:coarse){#stick{display:block}#lift{display:flex}}
+#stats{position:fixed;left:14px;top:calc(14px + env(safe-area-inset-top));margin:0;padding:7px 12px;border-radius:10px;background:var(--glass);font-size:13px;font-variant-numeric:tabular-nums;pointer-events:none;white-space:pre-line}
+@media (max-width:640px){#dock{gap:0 2px;padding:4px;width:100%}#dock button{padding:0 9px;font-size:13.5px}#dock input{width:72px}body{font-size:14px}#hint{font-size:14.5px}#dock>div{flex-wrap:wrap;justify-content:center}}
+@media (max-height:480px){#hint{display:none}#dock{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;max-width:100%}#dock>*{flex:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
