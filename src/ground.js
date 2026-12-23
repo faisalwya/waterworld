@@ -26,7 +26,7 @@ vec3 rel(vec2 u,int k){float e=1./1024.;float a=texture(tRel,u)[k];return vec3(a
 float D_GGX(float nh,float a){a*=a;float d=nh*nh*(a-1.)+1.;return a/(3.14159*d*d);}
 vec3 gloss(vec3 N,vec3 V,float r,float f0){vec3 H=normalize(uL+V);float nl=sat(dot(N,uL)),nh=sat(dot(N,H)),vh=sat(dot(V,H)),a=r*r;return uSun*nl*min(D_GGX(nh,a)*.25/max(.1,mix(vh*vh,1.,a)),40.)*(f0+(1.-f0)*pow(1.-vh,5.));}
 // light under water: what is left of it at a depth, and the moving net the surface throws
-vec3 sunk(vec3 p,float d,float sh,vec3 N,vec3 alb,float ao){float path=d/max(.35,sqrt(1.-(1.-uL.y*uL.y)/1.77));vec2 q=(p.xz+uL.xz/max(.4,uL.y)*d*.7)/6.7;float c=textureLod(tCau,q,.3+d*.3).r*1.04;c=mix(1.,c,smoothstep(.03,.5,d)*exp(-d*.10)*sat(uL.y*3.)*(1.-.7*uNight));
+vec3 sunk(vec3 p,float d,float sh,vec3 N,vec3 alb,float ao){float path=d/max(.35,sqrt(1.-(1.-uL.y*uL.y)/1.77));vec2 q=(p.xz+uL.xz/max(.4,uL.y)*d*.7)/6.7;float c=textureLod(tCau,q,max(.3+d*.3,log2(max(1.,distance(p,uEye)*.14))+.6)).r*1.04;c=mix(1.,c,smoothstep(.03,.5,d)*exp(-d*.10)*sat(uL.y*3.)*(1.-.7*uNight));
  return alb*(uSun*.3183*sat(dot(N,uL)*.8+.2)*sh*c*exp(-SIG*path)*.93+amb(vec3(N.x,max(N.y,.3),N.z))*ao*exp(-SIG*d*1.25)+vec3(.012,.05,.055)*uSun.g*.3*sat(uL.y)*(1.-exp(-d*.4))*exp(-SIG*d));}
 struct Stone{vec3 c;vec3 n;float r;};
 Stone stone(vec3 p,vec3 N,float cav,float ao,float wetline){ // pale limestone: grey skin, ochre where it has run, dark where water seeps
@@ -74,13 +74,13 @@ export function makeGround({ R, draw, U, info, ground, solid, far, water, tex, s
    void main(){vec3 p=vP;float k=inner(p.xz),D=length(p-uEye);vec4 a=texture(tLN,NUV(p.xz)),b=texture(tFN,FUV(p.xz));vec4 t=mix(b,a,k);vec2 g=t.xy;float ao=t.z;vec4 cov=k>0.?texture(tCov,NUV(p.xz))*k:vec4(0);vec4 F=k>0.?texture(tF,NUV(p.xz)):vec4(0);
     if(k<1.){float land=smoothstep(4.,9.,p.y);cov.g=mix(max(cov.g,land*smoothstep(1.9,1.2,length(g))),cov.g,k);F.y=mix(smoothstep(.6,.0,p.y),F.y,k);F.z=mix(max(0.,-p.y),F.z,k);}
     float slope=length(g),fine=exp(-D/45.);vec3 N=normalize(vec3(-g.x,1,-g.y));float big=fbm(p.xz*.07),mid=fbm(p.xz*.5);
-    float wetF=F.y;float sandy=smoothstep(3.1,1.3,p.y+1.6*(big-.5))*(1.-cov.r),rocky=smoothstep(.80,1.25,slope+.5*(big-.5))*(1.-cov.r*.6),trav=cov.r;
+    float wetF=F.y;float sandy=smoothstep(3.1,1.3,p.y+1.6*(big-.5))*(1.-cov.r),rocky=smoothstep(.80,1.25,slope+.5*(big-.5))*(1.-cov.r*.6),trav=max(cov.r,smoothstep(.02,.25,F.z)*smoothstep(1.8,2.6,p.y)*.85);
     vec3 rs=rel(p.xz/3.7,1),rs2=rel(p.zx/1.13+.4,1),rl=rel(p.xz/2.6,2),rr=rel(p.xz/3.1,0),rr2=rel(p.zx/.9,0);
     vec3 sand=mix(vec3(.62,.525,.385),vec3(.76,.69,.555),smoothstep(-.6,1.,p.y)*.6+.4*mid)*(.84+.28*rs.x);
     vec3 soil=mix(vec3(.105,.078,.044),vec3(.085,.105,.032),smoothstep(.35,.65,big+.35*(rl.x-.5)))*(.45+1.1*rl.x);soil=mix(soil,vec3(.19,.155,.10)*(.6+.7*rl.x),smoothstep(.55,.2,cov.g+.3*(mid-.5))*.55);
     vec3 tr=mix(vec3(.50,.43,.31),vec3(.68,.62,.50),rr.x*.5+.5*mid);tr=mix(tr,vec3(.44,.33,.18),smoothstep(.52,.75,fbm(p.xz*vec2(.9,.35)+p.y))*.45);tr=mix(tr,vec3(.15,.19,.06),smoothstep(.42,.66,big+.3*(rr.x-.5))*.62*smoothstep(1.4,.3,slope)*(1.-.6*wetF));
-    vec3 c=mix(soil,sand,sandy);c=mix(c,tr,trav);vec2 dn=mix(rl.yz*.060,rs.yz*.026+rs2.yz*.008*fine,sandy);dn=mix(dn,rr.yz*.020+rr2.yz*.0035*fine,trav);
-    vec3 n=normalize(N-vec3(dn.x,0,dn.y)*exp(-D/90.));float rough=.8;
+    vec3 c=mix(soil,sand,sandy);c=mix(c,tr,trav);vec2 dn=mix(rl.yz*.013,rs.yz*.012+rs2.yz*.0022*fine,sandy);dn=mix(dn,rr.yz*.020+rr2.yz*.0035*fine,trav);
+    vec3 n=normalize(N-vec3(dn.x,0,dn.y)*exp(-D/90.)*(1.-.6*smoothstep(0.,.15,F.z)));float rough=.8;
     if(rocky>.01){Stone s=stone(p,N,.55,ao,max(p.y,1.)+(k>0.?1.:0.));vec3 q=k>.5?s.c:mix(s.c,vec3(.030,.052,.012)*(.6+.9*fbm(p.xz*.12)),.82-.5*smoothstep(1.7,2.6,slope));c=mix(c,q,rocky);n=normalize(mix(n,s.n,rocky));rough=mix(rough,s.r,rocky);}
     float d=F.z;if(d>.6){float grass=smoothstep(.53,.66,fbm(p.xz/13.+4.)+.14*(mid-.5))*smoothstep(.9,2.2,d)*(1.-trav)*smoothstep(-15.,-9.,p.y);vec3 weed=mix(vec3(.055,.085,.050),vec3(.16,.13,.075),smoothstep(.4,.7,mid+.3*(rr.x-.5)))*(.5+rr.x);c=mix(c,weed,grass*.88);n=normalize(n-vec3(rr.y,0,rr.z)*.08*grass);}
     c=mix(c,c*vec3(.70,.86,.80)+vec3(0,.01,.006),trav*smoothstep(.1,.7,d));
@@ -109,7 +109,7 @@ export function makeGround({ R, draw, U, info, ground, solid, far, water, tex, s
         const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { ...U, uQ }, vertexShader: `${common}${rockVS}out vec3 vP,vN;out vec2 vA;out float vL;void main(){rock();vP=rP;vN=rN;vA=vec2(max(0.,aNA.w),aC);vL=${small ? '9.' : 'rP.y'};gl_Position=projectionMatrix*viewMatrix*vec4(rP,1);}`, fragmentShader: `${common}${landGLSL}${stuffGLSL}in vec3 vP,vN;in vec2 vA;in float vL;out vec4 o;
           void main(){vec3 N=normalize(vN);float k=inner(vP.xz);vec4 F=k>0.?texture(tF,NUV(vP.xz)):vec4(0);float eta=k>.5?surf(vP.xz).x:0.;float ao=vA.x*vA.x*.35+vA.x*.65;Stone s=stone(vP,N,vA.y,ao,vL);if(${small ? 'true' : 'false'}){s.c*=.82;}
            float d=max(0.,(k>.5?eta:0.)-vP.y);float near=smoothstep(1.1,.0,vP.y-eta-.35*fbm(vP.xz*.8))*step(.03,F.z);if(${small ? 'true' : 'false'}){s.c*=mix(1.,.45,near);s.r=mix(s.r,.3,near);}
-           float sh=k>0.?shade(vP,N,ign(gl_FragCoord.xy)):1.;vec3 V=normalize(uEye-vP),L;if(d>.02&&d<30.&&(F.z>.03||k<1.))L=sunk(vP,d,sh,s.n,s.c,ao);else{L=s.c*(uSun*.3183*sat(dot(s.n,uL))*sh+amb(s.n)*ao);L+=s.c*uSun*.02*sat(-N.y*.6+.4)*ao*sat(uL.y);L+=gloss(s.n,V,s.r,.035)*sh*.6;}
+           float sh=k>0.?shade(vP,N,ign(gl_FragCoord.xy)):1.;vec3 V=normalize(uEye-vP),L;if(d>.02&&(F.z>.03||k<1.)&&(vP.y<20.?d<30.:d<F.z+.4))L=sunk(vP,d,sh,s.n,s.c,ao);else{L=s.c*(uSun*.3183*sat(dot(s.n,uL))*sh+amb(s.n)*ao);L+=s.c*uSun*.02*sat(-N.y*.6+.4)*ao*sat(uL.y);L+=gloss(s.n,V,s.r,.035)*sh*.6;}
            o=vec4(air(L,vP),1);}` })); m.frustumCulled = false; scene.add(m);
         const sm = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { uQ }, side: THREE.DoubleSide, vertexShader: `${rockVS}void main(){rock();gl_Position=projectionMatrix*viewMatrix*vec4(rP-rN*.12,1);}`, fragmentShader: `precision highp float;out vec4 o;void main(){o=vec4(1);}` });
         // shadows always use the middle mesh, every piece in the valley

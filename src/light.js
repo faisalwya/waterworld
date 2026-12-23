@@ -127,7 +127,7 @@ export function makeLight(R, draw, U, phone) {
       const E = 21, Em = .055 * mo, night = 1 - Math.min(1, Math.max(0, (s[1] + .16) / .2)), sc = sunColor(s).map(q => q * E * day), mc = sunColor(m).map((q, k) => q * Em * [.8, .95, 1.2][k]), useM = s[1] < -.055, D = useM ? m : s;
       const y = Math.max(D[1], .035), r = Math.sqrt((1 - y * y) / Math.max(1e-6, 1 - D[1] * D[1])); U.uL.value.set(D[0] * r, y, D[2] * r); U.uSun.value.set(...(useM ? mc : sc)); U.uSunDir.value.set(...s); U.uMoonDir.value.set(...m); U.uNight.value = night; u.uE.value = E; u.uEm.value = Em;
       const sh = skyLight([[s, E], [m, Em]], [.0011, .0016, .0030]); sh.forEach((c, i) => U.uSH.value[i].set(...c).multiplyScalar(1.18));
-      const q = sh[0], lum = .6 * (q[0] * .25 + q[1] * .65 + q[2] * .1) + .30 * (U.uSun.value.x * .25 + U.uSun.value.y * .65 + U.uSun.value.z * .1) * Math.max(.12, y); this.exposure = .95 / (lum + .012) ** .84 * (1 - .08 * night); const k = D.map(v => v.toFixed(4)).join(); const ch = k !== key; key = k; if (ch) this.stale = true; return ch;
+      const q = sh[0], lum = .6 * (q[0] * .25 + q[1] * .65 + q[2] * .1) + .30 * (U.uSun.value.x * .25 + U.uSun.value.y * .65 + U.uSun.value.z * .1) * Math.max(.12, y); this.exposure = 1.10 / (lum + .012) ** .84 * (1 - .08 * night); const k = D.map(v => v.toFixed(4)).join(); const ch = k !== key; key = k; if (ch) this.stale = true; return ch;
     },
     exposure: 1, stale: true,
     paint(all) { // the whole sky at once, or a strip of the next one

@@ -12,7 +12,7 @@ const $ = id => document.getElementById(id), phone = matchMedia('(pointer:coarse
 const say = (t, p) => { $('msg').textContent = t; if (p != null) $('bar').style.width = p * 100 + '%'; }, rest = () => new Promise(r => setTimeout(r)), clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const EYE = 1.68;
 // where to stand: x, z, turn (0 looks up the valley), tilt, and a height above the ground for places seen from the air
-const PLACES = { Valley: [30, 172, -.16, -.10, 34], Fall: [17, -150, -.72, .16], Terraces: [6, -14, -.12, -.12, 13], Lagoon: [22, 48, 2.72, -.05], Reef: [-20, 120, 2.6, -.18, 5] };
+const PLACES = { Valley: [46, 206, -.27, -.25, 62], Fall: [17, -150, -.72, .16], Terraces: [6, -14, -.12, -.12, 13], Lagoon: [22, 48, 2.72, -.05], Reef: [-20, 120, 2.6, -.18, 5] };
 
 boot().catch(e => { console.error(e); $('load').classList.add('bad'); say(e.message.startsWith('This') ? e.message : 'The valley could not start. ' + e.message); });
 
@@ -46,7 +46,7 @@ async function boot() {
   addEventListener('resize', size); size();
 
   // ---- where you are
-  const me = { x: 0, z: 0, y: 0, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0, fly: false, bob: 0, swim: 0, onGround: true, dive: 0 }, keys = new Set(), stick = { x: 0, y: 0, up: 0 }; let time = 8.4, playing = false, splash = null, last = 0, frames = 0;
+  const me = { x: 0, z: 0, y: 0, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0, fly: false, bob: 0, swim: 0, onGround: true, dive: 0 }, keys = new Set(), stick = { x: 0, y: 0, up: 0 }; let time = 9.4, playing = false, splash = null, last = 0, frames = 0;
   const mode = f => { me.fly = f; $('mWalk').setAttribute('aria-pressed', !f); $('mFly').setAttribute('aria-pressed', f); hint(); }, coarse = matchMedia('(pointer:coarse)').matches;
   const hint = () => { $('hint').textContent = coarse ? `Thumb pad to ${me.fly ? 'fly' : 'walk'}, drag to look. Tap the water to stir it.` : me.fly ? 'Drag to look, WASD to fly, E and Q to rise and sink, Shift for speed. Click the water to stir it.' : 'Drag to look, WASD to walk, Shift to run, Space to jump. In deep water you swim: hold C to dive. Click the water to stir it.'; };
   const go = n => { const [x, z, yaw, pitch, up] = PLACES[n]; Object.assign(me, { x, z, yaw, pitch, vx: 0, vy: 0, vz: 0, dive: 0 }); me.y = (up ? Math.max(G.at(x, z), 0) + up : Math.max(G.at(x, z) + EYE, .3)); mode(!!up); fresh = true; }; let fresh = true;
@@ -55,7 +55,7 @@ async function boot() {
   $('time').oninput = e => { setTime(+e.target.value); used(); }; $('play').onclick = () => { playing = !playing; $('play').setAttribute('aria-pressed', playing); }; $('mWalk').onclick = () => { if (me.fly) { mode(false); me.vy = 0; } }; $('mFly').onclick = () => mode(true);
   const river = v => { water.u.uSrc.value.w = v; $('river').value = v; $('river').setAttribute('aria-valuetext', v ? v + ' cubic metres a second' : 'dry'); }, swell = v => { water.u.uSwell.value = v; $('swell').value = v; };
   $('river').oninput = e => { river(+e.target.value); used(); }; $('swell').oninput = e => { swell(+e.target.value); used(); };
-  $('reset').onclick = () => { water.reset(); river(info.flow); swell(1); setTime(8.4); go('Valley'); }; $('hide').onclick = () => document.body.classList.add('off'); $('show').onclick = () => document.body.classList.remove('off');
+  $('reset').onclick = () => { water.reset(); river(info.flow); swell(1); setTime(9.4); go('Valley'); }; $('hide').onclick = () => document.body.classList.add('off'); $('show').onclick = () => document.body.classList.remove('off');
   const sound = makeSound(); $('snd').onclick = () => $('snd').setAttribute('aria-pressed', sound.toggle()); $('qual').onclick = () => { q = (q + 1) % 4; $('qual').textContent = 'Quality: ' + names[q]; scale = q ? fixed[q] : .85; slow = 0; size(); };
   let usedAt = 0; const used = () => { if (!usedAt) { usedAt = 1; setTimeout(() => document.body.classList.add('used'), 5000); } };
 
@@ -93,7 +93,7 @@ async function boot() {
     U.uTime.value += dt; if (playing) setTime(time + dt * .06); const turned = light.set(time); if (fresh) light.paint(true); else light.paint(false); light.u.uDrift.value = U.uTime.value * 7; R.info.reset();
     move(dt); water.frame(dt, phone ? 2 : 4); U.tE.value = water.tE; U.tF.value = water.tF; U.tV.value = water.tV; surface.petals(dt); water.probe([[me.x, me.z], [me.x + 6, me.z], [me.x - 6, me.z], [me.x, me.z + 6], [me.x, me.z - 6], [surface.pool[0], -191], [0, 0], [0, 0]]);
     const y = me.y + (me.swim > .5 && me.dive < .1 ? Math.sin(U.uTime.value * 1.5) * .05 : 0); cam.near = me.fly ? .4 : .16; cam.position.set(me.x, y, me.z); cam.rotation.set(me.pitch, -me.yaw, 0, 'YXZ'); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); U.uEye.value.copy(cam.position); pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); fr.setFromProjectionMatrix(pv); U.uVP.value.copy(pv); U.uInv.value.copy(pv).invert(); U.uNF.value.set(cam.near, cam.far);
-    const under = Math.abs(me.x) < 254 && Math.abs(me.z) < 254 && water.probes[0] > .3 && y < water.probes[3] - .02; U.uUnder.value = under ? 1 : 0; post.u.uEta.value = water.probes[3]; const morn = Math.exp(-(((time - 6.9) / 1.5) ** 2)) + .10 * Math.exp(-(((time - 17.6) / 1.3) ** 2)); post.u.uMorn.value = morn; post.u.uMist.value.w = clamp(water.probes[20] * Math.abs(water.probes[22]) * 1.6, 0, 1.5);
+    const under = Math.abs(me.x) < 254 && Math.abs(me.z) < 254 && water.probes[0] > .3 && y < water.probes[3] - .02; U.uUnder.value = under ? 1 : 0; post.u.uEta.value = water.probes[3]; const morn = Math.exp(-(((time - 6.9) / 1.5) ** 2)) + .10 * Math.exp(-(((time - 17.6) / 1.3) ** 2)); post.u.uMorn.value = morn; post.u.uMist.value.w = clamp(water.probes[20] * Math.abs(water.probes[22]) * .55, 0, .6);
     G.aim(cam.position, fr); surface.aim(cam.position, fr); forest.aim(cam.position, fr);
     const fx = Math.sin(me.yaw) * 26, fz = -Math.cos(me.yaw) * 26, gx = me.x + fx, gz = me.z + fz; U.uNearAt.value.set(Math.round(gx * 2) / 2, Math.round(gz * 2) / 2, 124); if (y - land(me.x, me.z) < 60) cast(0, gx, land(gx, gz) + 4, gz, 46, 160); if (turned || fresh) cast(1, 0, 22, 0, 330, 520);
     R.setRenderTarget(A); R.setClearColor(0, 1); R.clear(); draw(sky, A); R.render(scene, cam); draw(copy, B); R.setRenderTarget(B); R.render(over, cam);
@@ -103,7 +103,7 @@ async function boot() {
   const tick = t => { requestAnimationFrame(tick); const ms = Math.min(200, t - last || 16); last = t; if (document.hidden || self.TEST) return; frame(Math.min(ms, 66) / 1000, ms / 1000); ema += (ms - ema) * .06;
     if (!q && frames > 60) { if (ema > 24) { slow++; good = 0; } else if (ema < 14) { good++; slow = 0; } else slow = good = 0; if (slow > 40 && scale > .45) { scale = Math.max(.45, scale * .85); slow = 0; size(); } if (good > 600 && scale < 1) { scale = Math.min(1, scale * 1.1); good = 0; size(); } }
     if (!$('stats').hidden && frames % 15 === 0) $('stats').textContent = `${(1000 / ema).toFixed(0)} frames a second, ${W} x ${H}\n${(R.info.render.triangles / 1e6).toFixed(2)} M triangles, ${R.info.render.calls} draws\nwater here ${water.probes[0].toFixed(2)} m deep, moving ${Math.hypot(water.probes[1], water.probes[2]).toFixed(2)} m/s`; };
-  go('Valley'); setTime(8.4); hint(); say('Ready', 1); const hot = self.claude?.hot, back = d => { if (d?.me) { Object.assign(me, d.me); mode(d.me.fly); setTime(d.time); river(d.river); swell(d.swell); fresh = true; } }; hot?.snapshot?.(() => ({ me: { x: me.x, y: me.y, z: me.z, yaw: me.yaw, pitch: me.pitch, fly: me.fly }, time, river: water.u.uSrc.value.w, swell: water.u.uSwell.value })); hot?.ready ? hot.ready(back) : back(hot?.data);
+  go('Valley'); setTime(9.4); hint(); say('Ready', 1); const hot = self.claude?.hot, back = d => { if (d?.me) { Object.assign(me, d.me); mode(d.me.fly); setTime(d.time); river(d.river); swell(d.swell); fresh = true; } }; hot?.snapshot?.(() => ({ me: { x: me.x, y: me.y, z: me.z, yaw: me.yaw, pitch: me.pitch, fly: me.fly }, time, river: water.u.uSrc.value.w, swell: water.u.uSwell.value })); hot?.ready ? hot.ready(back) : back(hot?.data);
   if (self.TEST) self.vale = { R, U, me, water, light, post, surface, forest, G, go, setTime, river, swell, frame, stir, mode, keys, cam, size, setScale(s) { scale = s; size(); }, fresh() { fresh = true; } }; else frame(.016);
   $('ui').hidden = false; $('load').classList.add('done'); setTimeout(() => $('load').remove(), 1000); requestAnimationFrame(tick);
 }

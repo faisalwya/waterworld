@@ -24,8 +24,8 @@ export function makeSurface({ U, info, ground, water, solid, tex, scene, phone, 
     if(hit.x>=0.){float e=smoothstep(0.,.08,min(min(hit.x,1.-hit.x),min(hit.y,1.-hit.y)));if(texture(tDep,hit).r<1.)return mix(sky,min(texture(tCol,hit).rgb,vec3(30)),e);}
     float s=4.;for(int i=0;i<7;i++){vec3 q=p+r*s;if(max(abs(q.x),abs(q.z))>254.)break;float h=nearH(q.xz,0)+texture(tCov,NUV(q.xz)).g*8.;if(q.y<h)return mix(vec3(.03,.045,.016)*4.,vec3(.22),.18)*amb(vec3(0,.6,0))+vec3(.02,.03,.009)*uSun*max(0.,uL.y);s*=1.75;}return sky;}
    void main(){vec3 p=vP;float k=inner(p.xz),D=length(p-uEye);vec4 F=vec4(0,1,9,0),W=vec4(0),E=vec4(p.y,9,-9,0);vec4 cov=vec4(0,0,1,0);if(k>0.){F=texture(tF,NUV(p.xz));W=texture(tV,NUV(p.xz));E=surf(p.xz);cov=texture(tCov,NUV(p.xz));}
-    float dep=k>0.?F.z:-farH(p.xz);if(k>=1.){ivec2 q=ivec2(floor((p.xz+256.)*2.-.5));if(F.z<.006||max(max(er(q).w,er(q+ivec2(1,0)).w),max(er(q+ivec2(0,1)).w,er(q+1).w))>8.)discard;}if(k<=0.&&dep<-1.)discard;
-    vec2 v=W.zw;float sp=length(v),wind=mix(1.,cov.b,k)*uWind;
+    float dep=k>0.?F.z:-farH(p.xz);if(k>=1.){ivec2 q=ivec2(floor((p.xz+256.)*2.-.5));if(F.z<.006||max(max(er(q).w,er(q+ivec2(1,0)).w),max(er(q+ivec2(0,1)).w,er(q+1).w))>(p.y>40.?3.5:8.))discard;}if(k<=0.&&dep<-1.)discard;
+    {vec3 gn=normalize(cross(dFdx(p),dFdy(p)));if(p.y>36.&&abs(gn.y)<.45)discard;}vec2 v=W.zw;float sp=length(v),wind=mix(1.,cov.b,k)*uWind;
     // slope: the simulated surface, the wind's ripples, and wrinkles dragged along by the current
     vec2 s=mix(swell(p.xz).yz*smoothstep(-.3,-7.,-dep),clamp(W.xy,-1.6,1.6),k);float far=exp(-D/900.);
     vec3 a1=texture(tA,p.xz/67.).xyz,c1=texture(tC,p.xz/11.3).xyz,c2=texture(tC,vec2(p.z,-p.x)/4.1+.37).xyz;s+=(a1.yz*2.2*far+c1.yz*.95+vec2(-c2.z,c2.y)*.35)*(.10+.90*wind)*smoothstep(.02,.5,dep);
@@ -44,10 +44,10 @@ export function makeSurface({ U, info, ground, water, solid, tex, scene, phone, 
     float crest=smoothstep(.12,.9,p.y-(k>.5?0.:0.))*step(p.y,3.)*wind;L+=vec3(.02,.22,.19)*uSun*.3183*sh*crest*pow(sat(dot(-V,normalize(uL*vec3(1,.2,1)))*.6+.4),3.)*.9;
     float edge=smoothstep(.006,.09,dep);
     // looking at: mirror and the sun's glitter
-    float rough=clamp(.07+(1.-exp(-D/260.))*.20*(.4+.6*wind)+.05*wind+run*.09,.06,.34);float fr=.02+.98*pow(1.-nv,5.)*(1.-rough*.9);fr*=edge;vec3 rd=reflect(-V,Nn);rd.y=abs(rd.y)+.004;vec3 M=mirror(p+vec3(0,.03,0),normalize(rd),rough);
+    float rough=clamp(.07+(1.-exp(-D/260.))*.20*(.4+.6*wind)+.05*wind+run*.09,.06,.34);float fr=.02+.98*pow(1.-nv,5.)*(1.-rough*.9);fr*=edge;vec3 rd=reflect(-V,normalize(mix(Nn,vec3(0,1,0),.72*smoothstep(40.,260.,D))));rd.y=abs(rd.y)+.004;vec3 M=mirror(p+vec3(0,.03,0),normalize(rd),rough);
     L=mix(L,M,fr);{vec3 H=normalize(uL+V);float a=max(rough*rough,.006),nh=sat(dot(Nn,H));L+=uSun*sat(dot(Nn,uL))*min(D_GGX(nh,a),160.)*(.02+.98*pow(1.-sat(dot(V,H)),5.))*.25/max(.08,nv)*sh*edge;}
     // foam: laces that stretch with the flow, thinning as it ages
-    float fall=smoothstep(.75,1.9,E.w)*k*smoothstep(.008,.05,dep);float fo=F.x*k;if(k<1.){float f=-dep;fo=mix(smoothstep(-1.5,-.2,f)*(.35+.4*sin(f*2.+uTime*.8+4.*vn(p.xz*.05)))+smoothstep(.62,.95,a1.x*3.+swell(p.xz).x*1.1)*.4,fo,k);}fo+=smoothstep(.10,.26,a1.x*2.2*wind)*smoothstep(1.,3.,dep)*.10*wind*smoothstep(.5,2.,uSwell);
+    float fall=smoothstep(.75,1.9,E.w)*k*smoothstep(.008,.05,dep);float fo=F.x*k;if(k<1.){float f=-dep;fo=mix(smoothstep(-1.5,-.2,f)*(.35+.4*sin(f*2.+uTime*.8+4.*vn(p.xz*.05)))+smoothstep(.62,.95,a1.x*3.+swell(p.xz).x*1.1)*.4,fo,k);}fo+=smoothstep(.10,.26,a1.x*2.2*wind)*smoothstep(1.,3.,dep)*.10*wind*smoothstep(.5,2.,uSwell)*exp(-D/90.);
     if(fo>.01){vec3 f0=texture(tFoam,u0/2.9).rgb,f1=texture(tFoam,u1/2.9+.43).rgb;vec3 f=mix(f0,f1,mixw);float big=texture(tFoam,p.xz/23.).b;float pat=f.r*.62+f.g*.38*exp(-D/50.)+.19*(1.-exp(-D/50.));float cover=sat(fo*1.25+(big-.5)*.35*fo);float m=smoothstep(1.-cover,1.-cover+.42,pat+cover*.30)*sat(fo*4.);m=max(m,sat(F.w*1.15-.25)*k*(.55+.45*pat));
      vec3 fc=vec3(.80,.84,.85)*(uSun*.3183*sh*sat(dot(normalize(Nn+vec3((f.r-.5)*.9,0,(f.g-.5)*.9)),uL)*.7+.3)+amb(vec3(0,1,0)));L=mix(L,fc,m*.93*smoothstep(.004,.03,dep+.02*m));
      L+=vec3(.01,.35,.75)*uNight*m*(.05+.25*F.w)*smoothstep(1.5,.2,p.y)*.35;}
