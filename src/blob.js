@@ -53,7 +53,7 @@ export function makeBlob({ U, water, ground, drift, scene, over, shadow, phone, 
     // gather
     b.thirst = 0; if (inp.gather && !b.full) { const s = source(inp.lx, inp.lz); if (!s) b.thirst = 1; else { sip += dt; const every = 1 / 15; while (sip > every) { sip -= every; const v = Math.min(MOST - b.vol, (.38 + .50 * Math.sqrt(b.vol)) * every * clamp(s[3] / .22, .15, 1) * (s[4] ? 1.7 : 1)), a = Math.random() * 6.283, q = s[4] ? b.r * 1.5 + .3 : .5; if (v <= 0) break; water.give(s[0], s[2], .8, -v); gob(1, [s[0] + Math.cos(a) * q, s[1], s[2] + Math.sin(a) * q], [Math.cos(a) * 1.5, 3.5 + Math.random() * 2, Math.sin(a) * 1.5], v, v * .5); } } } else sip = 0;
     // throw: a good handful at once, then a jet for as long as it is held
-    if (inp.throwing) { if (still <= 0) { still = 1; gap = .22; if (!toss(inp.throwing, Math.min(Math.max(.035, b.vol * .13), .5), .2)) b.thirst = 2; } gap -= dt; while (gap <= 0) { gap += 1 / 15; if (!toss(inp.throwing, Math.max(.007, b.vol * .021), .8)) { b.thirst = 2; break; } } } else still = 0;
+    if (inp.throwing) { if (still <= 0 || inp.afresh) { still = 1; gap = .22; if (!toss(inp.throwing, Math.min(Math.max(.035, b.vol * .13), .5), .2)) b.thirst = 2; } gap -= dt; while (gap <= 0) { gap += 1 / 15; if (!toss(inp.throwing, Math.max(.007, b.vol * .021), .8)) { b.thirst = 2; break; } } } else still = 0;
     fly(dt);
     // shape: a round drop at rest, drawn out along its path when it moves fast or swims
     const k = 260, c = 15; squashV += (-squash * k - squashV * c) * dt; squash = clamp(squash + squashV * dt, -.42, .35); jig *= Math.exp(-dt * 2.6); stretch += (Math.max(b.wet * ease(1.5, 6, sp), ease(9, 17, sp) * .55) - stretch) * (1 - Math.exp(-dt * 5));
