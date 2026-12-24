@@ -5,6 +5,8 @@ import { common, quad } from './light.js';
 import { landGLSL, stuffGLSL, patches } from './ground.js';
 import { swellGLSL } from './water.js';
 
+// falling water and spray thin out where they would hide what you are following
+const openGLSL = `uniform vec4 uYou;float open(vec3 p){if(uYou.w<=0.)return 1.;vec3 d=uYou.xyz-uEye,q=p-uEye;float L=length(d),t=dot(q,d)/(L*L);if(t>1.15)return 1.;float R=mix(1.1,uYou.w*2.1,sat(t)),e=length(q-d*clamp(t,0.,1.));return mix(.10,1.,max(smoothstep(R*.55,R*1.35,e),smoothstep(.95,1.15,t)));}`;
 const sceneGLSL = `uniform sampler2D tCol;uniform highp sampler2D tDep;uniform mat4 uVP,uInv;uniform vec2 uRes,uNF;
 float lin(float d){return uNF.x*uNF.y/(uNF.y-d*(uNF.y-uNF.x));}
 vec3 worldAt(vec2 u,float d){vec4 q=uInv*vec4(vec3(u,d)*2.-1.,1);return q.xyz/q.w;}`;
@@ -69,10 +71,10 @@ export function makeSurface({ U, info, ground, water, solid, tex, scene, phone, 
     const m = new THREE.Mesh(f, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: U, side: THREE.DoubleSide, transparent: true, depthWrite: false, vertexShader: `${common}${landGLSL}in vec3 aF;out vec3 vP;out vec4 vQ;out float vX;
       void main(){vec4 e=surf(position.xz-vec2(0,1.4));vec4 w=textureLod(tV,NUV(position.xz-vec2(0,1.6)),0.);float q=e.y*max(0.,w.w);float y0=max(position.y,e.x)-.05;float te=sqrt(2.*(y0-30.7)/9.81),t=aF.x*te;float L=aF.y;vec3 p=vec3(position.x,y0,position.z);
        vec2 v=vec2(w.z*.7,clamp(w.w,1.2,4.)*(.72+.20*L));float wob=vn(vec2(position.x*.8+L*7.,(uTime-t)*.9));p.xz+=v*t;p.x+=(vn(vec2(position.x*.5,t*1.5+L*3.))-.5)*t*.8;p.z+=(wob-.5)*t*.7;p.y-=4.905*t*t;vP=p;vQ=vec4(smoothstep(.02,.45,q),t,L,te);vX=position.x+w.z*.2;gl_Position=projectionMatrix*viewMatrix*vec4(p,1);}`,
-      fragmentShader: `${common}in vec3 vP;in vec4 vQ;in float vX;out vec4 o;void main(){float t=vQ.y,L=vQ.z,e=t-uTime;float s=vX+.25*vn(vec2(vX*2.,e*1.5));
+      fragmentShader: `${common}${openGLSL}in vec3 vP;in vec4 vQ;in float vX;out vec4 o;void main(){float t=vQ.y,L=vQ.z,e=t-uTime;float s=vX+.25*vn(vec2(vX*2.,e*1.5));
        float n=vn(vec2(s*.9+L*9.,e*1.7))*.30+vn(vec2(s*3.1+L*5.,e*4.2))*.28+vn(vec2(s*8.5,e*8.+L))*.24+vn(vec2(s*21.,e*15.))*.18;float thr=mix(.60,.33,vQ.x)+.07*L+.035*t;float a=smoothstep(thr-.12,thr+.26,n)*smoothstep(0.,.25,vQ.x);a*=smoothstep(vQ.w,vQ.w-.25,t)*.6+.4;
        float sh=shade(vP,normalize(vec3(0,.3,1)),ign(gl_FragCoord.xy));float g=sat(.52+(n-.5)*2.);vec3 V=normalize(uEye-vP);float th=pow(sat(dot(-V,uL)),4.);vec3 c=mix(vec3(.50,.62,.64),vec3(.90,.94,.95),g*smoothstep(0.,.9,t))*(uSun*.3183*sh*(.55+.4*g+.8*th)+amb(vec3(0,.6,.8))*1.05);
-       o=vec4(air(c,vP),a*mix(.62,.92,smoothstep(0.,.8,t)));}` })); m.frustumCulled = false; m.renderOrder = 3; scene.add(m); }
+       o=vec4(air(c,vP),open(vP)*a*mix(.62,.92,smoothstep(0.,.8,t)));}` })); m.frustumCulled = false; m.renderOrder = 3; scene.add(m); }
 
   // ---- spray: soft breath rolling off the foot of the fall and the terraces, with a rainbow in it when the sun stands right
   const spots = [[pool[0], 31, pool[2], 1]]; { const h = (x, z) => at(x, z); let s = 3; const r = () => (s = (s * 48271) % 2147483647) / 2147483647; for (let i = 0; i < 4000 && spots.length < 26; i++) { const x = -34 + r() * 52, z = -140 + r() * 128; if (h(x, z) - h(x, z + 1.5) > 1.7 && spots.every(q => Math.hypot(q[0] - x, q[2] - z) > 7)) spots.push([x, h(x, z + 2), z + 1.5, .22]); } }
@@ -82,14 +84,14 @@ export function makeSurface({ U, info, ground, water, solid, tex, scene, phone, 
       void main(){float big=step(.9,aS.w),l=mix(3.,9.,big)*(.7+.6*aR.x),t=fract(uTime/l+aR.y);vec2 pr=aS.xz+vec2(0,-2.5);float fl=surf(big>.5?vec2(aS.x,-187.):pr).y;vec4 w=textureLod(tV,NUV(big>.5?vec2(aS.x,-188.):pr),0.);fl=smoothstep(.02,.35,fl*length(w.zw));
        vec3 c=aS.xyz+vec3((aR.z-.5)*mix(3.,17.,big),0.,(aR.w-.5)*mix(1.5,5.,big));c+=vec3((aR.w-.5)*5.*t+1.5*t,mix(.9,8.5*aR.x+3.,big)*pow(t,.7),mix(1.2,13.,big)*t)*mix(.8,1.,big);float s=mix(.6,2.6,big)*(.6+1.9*t);
        vec3 r=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),u=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);vP=c+(r*position.x+u*position.y)*s;vU=position.xy;vR=aR.z*20.;vA=fl*smoothstep(0.,.12,t)*pow(1.-t,1.6)*mix(.26,.20,big);gl_Position=projectionMatrix*viewMatrix*vec4(vP,1);}`,
-      fragmentShader: `${common}${sceneGLSL}in vec2 vU;in vec3 vP;in float vA,vR;out vec4 o;void main(){float r=length(vU);if(r>1.)discard;float z=lin(texture(tDep,gl_FragCoord.xy/uRes).r)-lin(gl_FragCoord.z);float a=vA*smoothstep(1.,.1,r+.5*(fbm(vU*2.2+vR)-.5))*sat(z*.6)*smoothstep(.6,3.,lin(gl_FragCoord.z));if(a<.002)discard;vec3 V=normalize(vP-uEye);float c=dot(V,uL),sh=shadeFar(vP);
+      fragmentShader: `${common}${openGLSL}${sceneGLSL}in vec2 vU;in vec3 vP;in float vA,vR;out vec4 o;void main(){float r=length(vU);if(r>1.)discard;float z=lin(texture(tDep,gl_FragCoord.xy/uRes).r)-lin(gl_FragCoord.z);float a=open(vP)*vA*smoothstep(1.,.1,r+.5*(fbm(vU*2.2+vR)-.5))*sat(z*.6)*smoothstep(.6,3.,lin(gl_FragCoord.z));if(a<.002)discard;vec3 V=normalize(vP-uEye);float c=dot(V,uL),sh=shadeFar(vP);
        vec3 L=(uSun*.3183*sh*(.55+2.6*pow(sat(c),5.))+amb(vec3(0,1,0)))*.92;float an=degrees(acos(clamp(-c,-1.,1.)));vec3 bow=exp(-pow((an-vec3(42.2,41.2,40.2))/vec3(.62),vec3(2)));L+=bow*uSun*sh*.10;o=vec4(air(L,vP)*a,a);}` })); m.frustumCulled = false; m.renderOrder = 5; scene.add(m); }
   { const n = phone ? 900 : 2600, p = [], a = []; for (let i = 0; i < n; i++) { const l = lip[Math.floor(Math.random() * lip.length)]; p.push(l[0], l[1], l[2]); a.push(Math.random(), Math.random(), Math.random(), Math.random()); } const f = new THREE.BufferGeometry(); f.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); f.setAttribute('aR', new THREE.Float32BufferAttribute(a, 4));
     const m = new THREE.Points(f, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: U, transparent: true, depthWrite: false, vertexShader: `${common}${landGLSL}in vec4 aR;out float vA;out vec3 vP;uniform vec2 uRes;void main(){float q=surf(position.xz-vec2(0,1.4)).y*textureLod(tV,NUV(position.xz-vec2(0,1.6)),0.).w;vec3 p;float a;
        if(aR.w<.5){float te=2.45,t=fract(uTime/te+aR.x)*te;p=position;p.z+=(1.8+1.6*aR.y)*t;p.x+=(aR.z-.5)*1.7*t;p.y-=4.905*t*t*.97;a=smoothstep(0.,.5,t);}
        else{float l=.7+.9*aR.y,t=fract(uTime/l+aR.x)*l;float an=aR.z*6.283;p=vec3(position.x,30.9,position.z+5.5)+vec3(cos(an),0,sin(an))*(.6+2.6*aR.y)*t+vec3(0,(2.+5.5*aR.z)*t-4.905*t*t,0);a=step(30.6,p.y);}
        vP=p;vA=a*smoothstep(.02,.3,q);gl_Position=projectionMatrix*viewMatrix*vec4(p,1);gl_PointSize=max(1.,uRes.y*.045*(.4+aR.z)/gl_Position.w);vA*=min(1.,uRes.y*.045*(.4+aR.z)/gl_Position.w);}`,
-      fragmentShader: `${common}in float vA;in vec3 vP;out vec4 o;void main(){vec2 q=gl_PointCoord*2.-1.;q.x*=1.6;float a=vA*smoothstep(1.,.2,length(q));if(a<.01)discard;o=vec4((uSun*.3183*shadeFar(vP)*1.3+amb(vec3(0,1,0)))*.95,a*.75);}` })); m.frustumCulled = false; m.renderOrder = 4; scene.add(m); }
+      fragmentShader: `${common}${openGLSL}in float vA;in vec3 vP;out vec4 o;void main(){vec2 q=gl_PointCoord*2.-1.;q.x*=1.6;float a=open(vP)*vA*smoothstep(1.,.2,length(q));if(a<.01)discard;o=vec4((uSun*.3183*shadeFar(vP)*1.3+amb(vec3(0,1,0)))*.95,a*.75);}` })); m.frustumCulled = false; m.renderOrder = 4; scene.add(m); }
 
   // ---- petals. Each one is moved by the speed of the water under it
   const pn = phone ? 24 : 40, prt = () => new THREE.WebGLRenderTarget(pn, pn, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false }), pet = [prt(), prt()], pu = { ...U, tP: { value: null }, uDt: { value: .016 }, uFirst: { value: 1 } };

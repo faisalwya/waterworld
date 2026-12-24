@@ -13,9 +13,10 @@ Open `index.html` through any web server (for example `python3 -m http.server`).
 | `src/ground.js` | Terrain, sand, travertine and the carved limestone |
 | `src/forest.js` | Eleven kinds of plant, from flowering trees to hanging vines, and grass |
 | `src/light.js`, `src/post.js` | Sun, moon, sky, clouds, shadows, haze, shafts of light, tone |
+| `src/blob.js` | You: a blob of water. How it moves, swims, climbs, gathers and throws, and its stand-in look |
 | `src/drift.js` | Floating logs, which the water carries and which hold the water back in turn, and the walled-up spring |
 | `src/weather.js` | Rain, wet ground, and the flood that follows late |
-| `src/main.js` | The frame, walking, wading, swimming, diving, flying, controls |
+| `src/main.js` | The frame, the camera that follows the blob, flying, controls |
 | `tools/` | Python and C that made the land, rocks, plants and the river's settled state |
 
 Water enters at the river's head, and also at the freed spring, the hillside brooks and as rain when those run. It leaves to the open sea, and a little soaks into dry ground. Everything between follows from the ground.
@@ -30,6 +31,10 @@ Water enters at the river's head, and also at the freed spring, the hillside bro
 
 `tools/land.py` holds the shape of the valley. `MIN` is how many minutes of river flow to settle; the result is kept until the ground changes. Delete `kit.pkl` after editing `tools/rocks.py`.
 
+## Playing
+
+You hold water and weigh what you hold: small is quick and jumps high, large is slow and shoves boulders. What you gather leaves the pool, and what you throw lands in the same simulation (`give` in `src/water.js`), so nothing is lost. `near` in the same file reads back the water around the blob every frame. The feel is set by the numbers at the top of `src/blob.js` and in its `sub` function. The meadow beside the terraces is a place to try things out; `tools/land.py` shapes it.
+
 ## Next
 
-The character and the bending. The spring's stones and the logs are ready to be moved by it (`loosen` and `logs` in `src/drift.js`). `uPoke` and `uPokeV` in `src/water.js` already push, lift and stir the simulated water, which is how wading and clicking work now.
+Judge how it plays, then more powers (a wave, lifting water, freezing it), then the character's real look.

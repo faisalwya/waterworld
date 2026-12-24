@@ -47,7 +47,7 @@ P = [(k, x, y, z, a, s, sy * (s if x * x + z * z < 1e5 else 1)) for k, x, y, z, 
 # boulders: along the river, under the fall, at the foot of the walls, on the beach
 bs = []
 def stone(x, z, s, deep=.35):
-    if float(at(m['gully'], x, z)) < 1.2 + s: return
+    if float(at(m['gully'], x, z)) < 1.2 + s or float(at(m['meadow'], x, z)) < 14 + s: return
     if all(np.hypot(x - b[1], z - b[3]) > (s + b[5]) * .8 for b in bs): bs.append((rng.choice(['boulder', 'slab']), x, float(at(G, x, z)) + s * (.35 - deep), z, rng.uniform(0, 6.3), s, s * rng.uniform(.8, 1.15)))
 for _ in range(22): a = rng.uniform(-.35, np.pi + .35); r = rng.uniform(13, 20); stone(rx(-171) + np.cos(a) * r * 1.35, -169 + np.sin(a) * r * .9 - 4, rng.uniform(.7, 2.9))
 for _ in range(16): stone(rx(-180) + rng.normal(0, 10), -182 + rng.uniform(-2, 3), rng.uniform(.9, 2.6), .1)
@@ -82,7 +82,7 @@ print('land', G.min(), G.max(), 'rock pieces', len(P))
 subprocess.check_call('gcc -O3 -march=native -ffast-math -fopenmp -shared -fPIC tools/flow.c -o %s/flow.so -lm' % TMP, shell=True); lib = ctypes.CDLL(TMP + '/flow.so'); fp = np.ctypeslib.ndpointer(np.float32, flags='C')
 lib.run.argtypes = [ctypes.c_int, ctypes.c_float, ctypes.c_float, ctypes.c_int, fp, fp, fp, fp, fp]
 b = np.ascontiguousarray(B, np.float32); seed = b.copy(); seed[1:-1, 1:-1] = b.max(); full = reconstruction(seed, b, method='erosion').astype(np.float32); near = (np.abs(X - rx(Z)) < 46) & (Z < 42) & (Z > -186)
-h = np.where(near & (B - G < .4), np.maximum(0, full - b), 0) + np.where((b < 0) & (Z > 20), -b, 0); _pool = np.hypot(X - land.POOL[0], Z - land.POOL[1]) < land.POOL[2] + 1.2; h = np.where(_pool, np.maximum(0, land.POOL[4] - b), np.where(m['gully'] < 3, np.where(m['terr'] > .5, h, 0), h)); h = np.ascontiguousarray(np.where((b < 0) & (Z > 20), -b, h), np.float32)
+h = np.where(near & (B - G < .4), np.maximum(0, full - b), 0) + np.where((b < 0) & (Z > 20), -b, 0); _pool = np.hypot(X - land.POOL[0], Z - land.POOL[1]) < land.POOL[2] + 1.2; h = np.where(np.hypot(X - land.MEADOW_POOL[0], Z - land.MEADOW_POOL[1]) < land.MEADOW_POOL[2] + .3, np.maximum(0, land.MEADOW[3] - .12 - b), np.where(_pool, np.maximum(0, land.POOL[4] - b), np.where(m['gully'] < 3, np.where(m['terr'] > .5, h, 0), h))); h = np.ascontiguousarray(np.where((b < 0) & (Z > 20), -b, h), np.float32)
 SRC = (float(rx(np.float32(-247))), -247.); Q = 9.; src = np.exp(-((X - SRC[0]) ** 2 + (Z - SRC[1]) ** 2) / 9); src = np.ascontiguousarray(src / src.sum() * Q / dx ** 2, np.float32); u = np.zeros_like(b); w = np.zeros_like(b)
 # only the river's own corridor needs settling; the sea is already level. Kept in a file, since nothing but the ground changes it
 import hashlib
@@ -95,6 +95,7 @@ else:
     for k in range(6):
         lib.run(n, dx, 1 / 60, int(mins * 600), bc, sc, hc, uc, wc); flow = lambda z: float((wc * hc)[int((z + S / 2) / dx)].clip(0).sum() * dx); print('minute %.1f' % ((k + 1) * mins / 6), 'flow at z = -200 -140 -90 -30 20:', *['%.1f' % flow(z) for z in (-200, -140, -90, -30, 20)], 'fastest %.1f' % np.hypot(uc, wc).max(), flush=True)
     sea = b[j0:j0 + n, i0:i0 + n] < -.9; h[j0:j0 + n, i0:i0 + n] = np.where(sea, h[j0:j0 + n, i0:i0 + n], hc); u[j0:j0 + n, i0:i0 + n] = np.where(sea, 0, uc); w[j0:j0 + n, i0:i0 + n] = np.where(sea, 0, wc); np.savez(cf, h=h, u=u, w=w)
+bowl = np.hypot(X - land.MEADOW_BOWL[0], Z - land.MEADOW_BOWL[1]) < land.MEADOW_BOWL[2] + 1; h = np.where(bowl, 0, h).astype(np.float32)   # left empty, for someone to fill
 np.savez(TMP + '/state.npz', G=G, B=B, h=h, u=u, w=w)
 
 # ---- pictures the page reads
@@ -171,6 +172,7 @@ T = np.array(T, np.float32)
 for x, z, yaw, pitch, *up in [[float(v) for v in m.split(',')] for m in re.findall(r'\[([^\]]*)\]', re.search(r'PLACES = \{(.*?)\}', open('src/main.js').read(), re.S)[1])]:
     eye = max(float(at(G, x, z)), 0) + (up[0] if up else 1.7); ex, ez = T[:, 0] - x, T[:, 2] - z; f = ex * np.sin(yaw) - ez * np.cos(yaw); s = np.abs(ex * np.cos(yaw) + ez * np.sin(yaw)); big = np.isin(T[:, 5], [0, 1, 2, 3, 6, 7, 8]); tall = T[:, 1] + np.array([12, 14.5, 9, 12, 1.7, 2.1, 5.6, 15, 8.6, 1.3, 4.6])[T[:, 5].astype(int)] * T[:, 3]
     T = T[~((tall > eye - 2.5) & (T[:, 1] < eye + 6) & ((np.hypot(ex, ez) < np.where(big, 8, 2.5)) | (big & (f > 0) & (f < 34) & (s < 5 + f * .42))))]
+q = np.hypot(T[:, 0] - land.MEADOW[0], T[:, 2] - land.MEADOW[1]); T = T[(q > 17) | ((q > 12) & np.isin(T[:, 5], [4, 5, 9]))]   # room to play
 print('plants', len(T), 'on rock', rk, 'bushes on the ground', nb)
 q = np.stack([np.round(T[:, 0] * 20), np.round(T[:, 1] * 20), np.round(T[:, 2] * 20), np.round(T[:, 3] * 1000), np.round(T[:, 4] * 1000), T[:, 5]], 1).astype(np.int16) if np.abs(T[:, [0, 2]]).max() * 20 < 32767 else None
 open('src/plants.js', 'w').write('// Where every plant stands, from tools/world.py: x y z in 1/20 m, size and turn in 1/1000, kind\nexport default "' + base64.b64encode(zlib.compress(q.T.tobytes(), 9)).decode() + '";\n')

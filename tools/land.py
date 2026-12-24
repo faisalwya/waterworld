@@ -38,6 +38,18 @@ GULLIES = [([(-49, -120.4, 31.7), (-45.3, -117.4, 31.8), (-43.4, -115.2, 29.4), 
            ([(-56, -65, 20.7), (-50, -62, 17.3), (-42, -63, 14.4), (-34, -58, 12.5), (-26, -55, 11.5), (-20, -54, 9.7)], .8)]
 
 
+# a level meadow beside the terraces for trying things out: x, z, radius, height; a pool; an empty bowl; two steps
+MEADOW = (-30.5, -69, 10.5, 14.4)
+MEADOW_POOL, MEADOW_BOWL, MEADOW_STEPS = (-36, -72.5, 3.1, 1.25), (-27, -65.5, 2.5, 1.15), [(-27.5, -75.5, 2.7, 1.5), (-23.2, -77.0, 2.4, 3.1)]
+
+
+def meadow(x, z, h):
+    mx, mz, R, y = MEADOW; r = np.hypot(x - mx, z - mz) + .9 * noise(x / 5, z / 5, 81); k = ss(R + 4.5, R - .5, r); h = h * (1 - k) + (y + .10 * noise(x / 2.6, z / 2.6, 82)) * k
+    for px, pz, R, up in MEADOW_STEPS: h = np.maximum(h, y + up - 9 * np.maximum(0, np.hypot(x - px, z - pz) + .25 * noise(x / 1.5, z / 1.5, 83) - R))
+    for px, pz, R, deep in (MEADOW_POOL, MEADOW_BOWL): h = np.minimum(h, y + .12 - (deep + .12) * ss(1.05, .45, (np.hypot(x - px, z - pz) + .2 * noise(x / 1.5, z / 1.5, 84)) / R) + 1e3 * ss(1.0, 1.3, np.hypot(x - px, z - pz) / R))
+    return h
+
+
 def gullies(x, z, h):
     """Cuts the side streams and the spring's pool. Returns heights and how near each point is to one (metres)."""
     near = np.full(h.shape, 99., np.float32); wob = noise(x / 3.1, z / 3.1, 61)
@@ -119,7 +131,7 @@ def ground(x, z, detail=True):
     karst = 14 + 10 * fbm(x / 120, z / 120, 3, 46) + smax(towers(150, 40, 175, .72) * (.4 + .8 * inland), towers(88, 41, 95, .7), 12) + 13 * fbm(x / 30, z / 30, 4, 42)
     karst = karst + 210 * ss(500, 1700, -d) * ridged(x / 700, z / 700, 5, 43) ** 2
     land = mix(land, np.maximum(karst * ss(0, 60, -d), land * .4), out)
-    land, near = gullies(x, z, land)
+    land, near = gullies(x, z, meadow(x, z, land))
     # ---- join land and sea along the beach
     beach = np.interp(-d, [-200, 0, 10, 30, 60], [-2, .0, .75, 1.9, 2.4])
     k = ss(4, 34 , -d); land_ = np.where(d > 0, 0, mix(beach, land, np.maximum(k, ss(rw + 9, rw + 1, adx) * ss(-2, 16, -d) * ss(200, 100, a))))
@@ -131,7 +143,7 @@ def ground(x, z, detail=True):
         dry = ss(-.4, 1.2, h)
         h = h + .10 * fbm(x / 4, z / 4, 3, 50) * dry * (1 - .7 * interr) + .05 * noise(x / 1.4, z / 1.4, 53) * (1 - dry * .5)
     m['travertine'] = np.maximum(interr, ss(26, 18, pr) * .55) * (cliff < .5)
-    m['travertine'] = np.maximum(m['travertine'], .8 * ss(1.3, .1, near)); m['gully'] = near
+    m['travertine'] = np.maximum(m['travertine'], .8 * ss(1.3, .1, near)); m['gully'] = near; m['meadow'] = np.hypot(x - MEADOW[0], z - MEADOW[1])
     m['terr'] = interr
     m['d'] = d; m['adx'] = adx; m['rw'] = rw; m['cliff'] = cliff; m['reef'] = reef; m['side'] = side
     return h.astype(np.float32), m

@@ -19,7 +19,7 @@ const head = `precision highp float;precision highp int;precision highp sampler2
 #define B(i,j) texelFetch(tB,clamp(c+ivec2(i,j),ivec2(0),ivec2(uN)-1),0).r
 const float E=1e-3;`;
 
-export const NP = 64; // places whose depth and speed can be read back at once
+export const NP = 80; // places whose depth and speed can be read back at once
 
 export class Water {
   constructor(R, draw, info, solid, depth, stream, phone) {
@@ -31,7 +31,7 @@ export class Water {
     const vt = () => { const t = new THREE.WebGLRenderTarget(n, n, { count: 3, type: HF, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false }); Object.assign(t.textures[0], { type: F, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); return t; }; this.v = [vt(), vt()];
     const sw = SWELL.map(() => new THREE.Vector4()); this.u = { tS: { value: null }, tB: { value: this.bed }, uDt: { value: this.dt }, uDx: { value: dx }, uN: { value: new THREE.Vector2(n, n) }, uT: { value: 0 }, uSw: { value: sw }, uSwell: { value: 1 }, uSrc: { value: new THREE.Vector4(...info.source, 3, info.flow) },
       uPoke: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uPokeV: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, tF: { value: null }, tV: { value: null }, uFdt: { value: .016 }, uProbe: { value: [...Array(NP)].map(() => new THREE.Vector2()) }, uSun: { value: 1 },
-      uRill: { value: [0, 1, 2].map(() => new THREE.Vector4()) }, uRain: { value: 0 }, uSilt: { value: 0 } }; // side springs: x, z, 0, cubic metres a second. Rain 0..1. How muddy the springs run
+      uRill: { value: [0, 1, 2].map(() => new THREE.Vector4()) }, uRain: { value: 0 }, uSilt: { value: 0 }, uGive: { value: [...Array(8)].map(() => new THREE.Vector4()) }, uGiven: { value: 0 }, uAt: { value: new THREE.Vector2() } }; // side springs: x, z, 0, cubic metres a second. Rain 0..1. How muddy the springs run
     // speed: carried along by itself, pushed downhill, held back by the bed. Kept on the edges between cells
     const vel = log => `${head}${log ? 'flat in vec4 vL,vM;' : ''}out vec4 o;const float g=9.81,M=.042*.042;uniform vec4 uPoke[4],uPokeV[4];
      float su(vec2 p,int k,ivec2 c){vec2 i=floor(p),f=p-i;ivec2 q=ivec2(i),m=ivec2(uN)-1;ivec2 a=clamp(q,ivec2(0),m),b=clamp(q+1,ivec2(0),m);
@@ -40,7 +40,7 @@ export class Water {
      void main(){ivec2 c=ivec2(gl_FragCoord.xy);vec4 s=S(0,0),r=S(1,0),d=S(0,1);float V=.24*uDx/uDt,k=uDt/uDx,ec=s.x+B(0,0);vec2 p=vec2(c),q=vec2(0);
       if(c.x<int(uN.x)-1){float er=r.x+B(1,0);if(!shut(s.x,ec,r.x,er)){float w=.25*(s.z+r.z+S(0,-1).z+S(1,-1).z);float u=su(p-vec2(s.y,w)*k,1,c)-g*k*(er-ec);float D=max(u>0.?s.x:r.x,.02);u/=1.+uDt*g*M*length(vec2(u,w))/pow(D,1.3333);float v=abs(B(1,0)-B(0,0))>.9?2.4:V;q.x=clamp(u,-v,v);}}
       if(c.y<int(uN.y)-1){float ed=d.x+B(0,1);if(!shut(s.x,ec,d.x,ed)){float u=.25*(s.y+d.y+S(-1,0).y+S(-1,1).y);float w=su(p-vec2(u,s.z)*k,2,c)-g*k*(ed-ec);float D=max(w>0.?s.x:d.x,.02);w/=1.+uDt*g*M*length(vec2(u,w))/pow(D,1.3333);float v=abs(B(0,1)-B(0,0))>.9?2.4:V;q.y=clamp(w,-v,v);}}
-      vec2 P=(p+.5)*uDx-uN*uDx*.5;for(int i=0;i<4;i++)if(uPoke[i].z>0.&&s.x>.02){float e=exp(-dot(P-uPoke[i].xy,P-uPoke[i].xy)/(uPoke[i].z*uPoke[i].z));q+=uPokeV[i].xy*e*uDt;}
+      vec2 P=(p+.5)*uDx-uN*uDx*.5;for(int i=0;i<4;i++)if(uPoke[i].z>0.&&s.x>.02){float e=exp(-dot(P-uPoke[i].xy,P-uPoke[i].xy)/(uPoke[i].z*uPoke[i].z));q+=(uPokeV[i].xy-(P-uPoke[i].xy)/uPoke[i].z*uPoke[i].w*4.*(1.-smoothstep(.45,1.5,s.x)))*e*uDt;}
       ${log ? `for(int i=0;i<2;i++){vec2 e=P+(i==0?vec2(.5,0):vec2(0,.5))*uDx-vL.xy;float t=clamp(dot(e,vL.zw)/max(1e-4,dot(vL.zw,vL.zw)),-1.,1.);float D=length(e-vL.zw*t);q[i]=mix(q[i],vM[i],smoothstep(vM.z+.42,vM.z*.4,D)*vM.w*min(1.,vM.z*1.6/max(s.x,.05))*(1.-exp(-uDt*16.)));}` : ''}
       o=vec4(s.x,clamp(q,-V,V),0);}`;
     this.velM = quad(vel(false), this.u);
@@ -48,11 +48,12 @@ export class Water {
     { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); const mk = () => { const a = new THREE.InstancedBufferAttribute(new Float32Array(20 * 4), 4); a.setUsage(THREE.DynamicDrawUsage); return a; }; this.logA = mk(); this.logB = mk(); g.setAttribute('aL', this.logA); g.setAttribute('aM', this.logB); g.instanceCount = 0; this.logG = g;
       const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: this.u, depthTest: false, depthWrite: false, side: THREE.DoubleSide, vertexShader: `in vec4 aL,aM;flat out vec4 vL,vM;out vec2 vUv;void main(){vL=aL;vM=aM;vec2 p=aL.xy+position.xy*(abs(aL.zw)+aM.z+1.);vUv=p/${info.size.toFixed(1)}+.5;gl_Position=vec4(vUv*2.-1.,0.,1.);}`, fragmentShader: vel(true) })); m.frustumCulled = false; this.logS = new THREE.Scene(); this.logS.add(m); this.logC = new THREE.Camera(); }
     // depth: what flows in less what flows out, so no water is made or lost except at the spring and the open sea
-    this.htM = quad(`${head}out vec4 o;uniform vec4 uSrc,uPoke[4],uRill[3];uniform float uRain;${swellGLSL}
+    this.htM = quad(`${head}out vec4 o;uniform vec4 uSrc,uPoke[4],uRill[3];uniform float uRain;uniform vec4 uGive[8];uniform int uGiven;${swellGLSL}
      void main(){ivec2 c=ivec2(gl_FragCoord.xy);vec4 s=S(0,0),l=S(-1,0),r=S(1,0),t=S(0,-1),d=S(0,1);float ur=s.y,ul=c.x>0?l.y:0.,wd=s.z,wu=c.y>0?t.z:0.;
       float f=ur*(ur>0.?s.x:r.x)-ul*(ul>0.?l.x:s.x)+wd*(wd>0.?s.x:d.x)-wu*(wu>0.?t.x:s.x);float h=s.x-uDt/uDx*f,b=B(0,0);vec2 P=(vec2(c)+.5)*uDx-uN*uDx*.5;vec2 e=P-uSrc.xy;
       h+=uDt*uSrc.w*exp(-dot(e,e)/(uSrc.z*uSrc.z))/(3.14159*uSrc.z*uSrc.z);for(int i=0;i<3;i++)if(uRill[i].w>0.){vec2 a=P-uRill[i].xy;h+=uDt*uRill[i].w*exp(-dot(a,a)/2.)/6.2832;}if(h<.012)h-=uDt*2e-4;else h+=uDt*uRain*2.5e-5;
-      for(int i=0;i<4;i++)if(uPoke[i].z>0.&&s.x>.02){float q=dot(P-uPoke[i].xy,P-uPoke[i].xy)/(uPoke[i].z*uPoke[i].z);h+=uPoke[i].w*(1.-q)*exp(-q)*uDt*min(1.,s.x*3.);}   // pushes aside as much as it adds
+      for(int i=0;i<uGiven;i++){vec2 a=P-uGive[i].xy;float q=uGive[i].z*uGive[i].z;h+=uDt*uGive[i].w*exp(-dot(a,a)/(2.*q))/(6.2832*q);} // water taken out or poured in
+      for(int i=0;i<4;i++)if(uPoke[i].z>0.&&s.x>.02){float q=dot(P-uPoke[i].xy,P-uPoke[i].xy)/(uPoke[i].z*uPoke[i].z);h+=uPoke[i].w*(1.-q)*exp(-q)*uDt*smoothstep(.45,1.5,s.x);}   // pushes aside as much as it adds; where it is shallow the push goes into the current instead, so none is lost
       h=max(h,0.);vec2 v=s.yz;
       if(b<-1.){vec2 m=min(vec2(c),uN-1.-vec2(c));float k=1.-min(min(m.x,uN.y-1.-float(c.y)),64.)/64.;if(k>0.){k*=k;float eta=swell(P).x*smoothstep(1.,6.,-b);h=mix(h,max(0.,eta-b),k*.35);v=mix(v,swellV(P,-b),k*.35);}}
       o=vec4(h,v,0);}`, this.u);
@@ -71,20 +72,29 @@ export class Water {
       o0=vec4(eta,h,b,st);o1=vec4(foam,wet,h,churn);o2=vec4(g,v);}`, this.u);
     this.probeT = new THREE.WebGLRenderTarget(NP, 1, { type: F, ...NN }); this.probeB = new Float32Array(NP * 4); this.probes = new Float32Array(NP * 4); this.reads = 0; this.busy = false;
     this.probeM = quad(`${head}out vec4 o;uniform vec2 uProbe[${NP}];void main(){vec2 p=(uProbe[int(gl_FragCoord.x)]/uDx+uN*.5);ivec2 c=ivec2(floor(p));vec4 s=S(0,0);o=vec4(s.x,.5*(s.y+S(-1,0).y),.5*(s.z+S(0,-1).z),s.x+B(0,0));}`, this.u);
+    // the same for every cell round one place, so things there can be worked out on the processor
+    this.nearN = 44; this.nearT = new THREE.WebGLRenderTarget(44, 44, { type: F, ...NN }); this.nearA = new Float32Array(44 * 44 * 4); this.nearB = new Float32Array(44 * 44 * 4); this.nearAt = [0, 0]; this.nearOK = this.nearBusy = false; this.gifts = [];
+    this.nearM = quad(`${head}out vec4 o;uniform vec2 uAt;void main(){ivec2 c=ivec2(gl_FragCoord.xy)+ivec2(uAt);vec4 s=S(0,0);o=vec4(s.x,.5*(s.y+S(-1,0).y),.5*(s.z+S(0,-1).z),s.x+B(0,0));}`, this.u);
     this.copyM = quad(`${head}out vec4 o;${swellGLSL}void main(){ivec2 c=ivec2(gl_FragCoord.xy);o=S(0,0);float b=B(0,0);if(b<-1.){vec2 P=(vec2(c)+.5)*uDx-uN*uDx*.5;float k=smoothstep(2.,8.,-b);o.x=max(0.,o.x+swell(P).x*k);o.yz+=swellV(P,-b)*k;}}`, { ...this.u, tS: { value: this.start } });
     this.clearM = quad(`precision highp float;layout(location=0) out vec4 a;layout(location=1) out vec4 b;layout(location=2) out vec4 c;void main(){a=b=c=vec4(0);}`, {});
     this.makeRipples(phone); this.reset();
   }
-  reset() { this.sea(); this.draw(this.copyM, this.s[0]); this.draw(this.clearM, this.v[0]); this.draw(this.clearM, this.v[1]); this.sea(); this.look(.016); }
+  reset() { this.gifts.length = 0; this.sea(); this.draw(this.copyM, this.s[0]); this.draw(this.clearM, this.v[0]); this.draw(this.clearM, this.v[1]); this.sea(); this.look(.016); }
   sea() { SWELL.forEach(([L, H, a], i) => { const k = 2 * Math.PI / L; this.u.uSw.value[i].set(Math.sin(a) * k, -Math.cos(a) * k, Math.sqrt(G * k * Math.tanh(k * 14)) * this.t + i * 2.1, H * .5); }); }
   step(n) { for (let i = 0; i < n; i++) { this.t += this.dt; this.sea(); this.u.tS.value = this.s[0].texture; this.draw(this.velM, this.s[1]); if (this.logG.instanceCount) { this.R.setRenderTarget(this.s[1]); this.R.render(this.logS, this.logC); } this.u.tS.value = this.s[1].texture; this.draw(this.htM, this.s[0]); } }
   // changes a patch of the bed while the water runs: what stops the water, and the ground as drawn
   edit(i, j, w, h, top, floor) { const d = this.bed.image.data, a = new Float32Array(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = (j + y) * this.n + i + x, q = y * w + x; d[k * 4] = top[k]; d[k * 4 + 1] = floor[k]; a.set(d.subarray(k * 4, k * 4 + 4), q * 4); } const t = new THREE.DataTexture(a, w, h, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; this.R.copyTextureToTexture(t, this.bed, null, new THREE.Vector2(i, j)); t.dispose(); }
   look(dt) { const u = this.u; u.tS.value = this.s[0].texture; u.tF.value = this.v[0].textures[1]; u.tV.value = this.v[0].textures[2]; u.uFdt.value = dt; this.draw(this.viewM, this.v[1]); this.v.reverse(); }
-  frame(dt, most = 4) { this.acc += dt; let n = Math.min(most, Math.floor(this.acc / this.dt)); this.acc = Math.min(this.acc - n * this.dt, this.dt); if (n) { this.step(n); this.look(n * this.dt); } this.ripple(); return n; }
+  frame(dt, most = 4) { this.acc += dt; let n = Math.min(most, Math.floor(this.acc / this.dt)); this.acc = Math.min(this.acc - n * this.dt, this.dt); if (n) { const g = this.gifts.splice(0, 8); this.u.uGiven.value = g.length; g.forEach((q, i) => this.u.uGive.value[i].set(q[0], q[1], q[2], q[3] / (n * this.dt))); this.step(n); this.u.uGiven.value = 0; this.look(n * this.dt); } this.ripple(); return n; }
   get tE() { return this.v[0].textures[0]; } get tF() { return this.v[0].textures[1]; } get tV() { return this.v[0].textures[2]; }
   // depth and speed at a few places, read back a frame or two late so nothing waits
   probe(list) { list.forEach((p, i) => this.u.uProbe.value[i].set(p[0], p[1])); if (this.busy) return; this.busy = true; this.u.tS.value = this.s[0].texture; this.draw(this.probeM, this.probeT); this.R.readRenderTargetPixelsAsync(this.probeT, 0, 0, NP, 1, this.probeB).then(() => { this.probes.set(this.probeB); this.reads++; this.busy = false; }, () => { this.busy = false; }); }
+
+  scan(x, z) { if (this.nearBusy) return; const m = this.nearN, c = v => Math.min(this.n - m, Math.max(0, Math.round((v / this.dx + this.n / 2) - m / 2))), i = c(x), j = c(z); this.nearBusy = true; this.u.uAt.value.set(i, j); this.u.tS.value = this.s[0].texture; this.draw(this.nearM, this.nearT); this.R.readRenderTargetPixelsAsync(this.nearT, 0, 0, m, m, this.nearB).then(() => { [this.nearA, this.nearB] = [this.nearB, this.nearA]; this.nearAt = [i, j]; this.nearOK = true; this.nearBusy = false; }, () => { this.nearBusy = false; }); }
+  // depth h, current x z and surface height y at a place, or null where it has not been read
+  near(x, z) { if (!this.nearOK) return null; const m = this.nearN, u = x / this.dx + this.n / 2 - .5 - this.nearAt[0], v = z / this.dx + this.n / 2 - .5 - this.nearAt[1], i = Math.floor(u), j = Math.floor(v); if (i < 0 || j < 0 || i > m - 2 || j > m - 2) return null; const a = this.nearA, f = u - i, g = v - j; let h = 0, cx = 0, cz = 0, y = 0, q = 0; for (let k = 0; k < 4; k++) { const e = ((j + (k >> 1)) * m + i + (k & 1)) * 4, w = (k & 1 ? f : 1 - f) * (k >> 1 ? g : 1 - g); if (a[e] < .004) continue; h += a[e] * w; cx += a[e + 1] * w; cz += a[e + 2] * w; y += a[e + 3] * w; q += w; } return q > .01 ? { h, x: cx / q, z: cz / q, y: y / q } : { h: 0, x: 0, z: 0, y: -99 }; }
+  // hands water to the valley, or takes it. What cannot go in one frame waits for the next, so none is lost
+  give(x, z, r, v) { const g = this.gifts.find(g => Math.sign(g[3]) === Math.sign(v) && Math.hypot(g[0] - x, g[1] - z) < .35); if (g) { g[3] += v; g[2] = Math.max(g[2], r); } else this.gifts.push([x, z, r, v]); }
 
   // wind ripples: two repeating patches, each a sum of real wave trains moving at their own speeds, and the light they focus on the bed
   makeRipples(phone) {
