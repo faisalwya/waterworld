@@ -71,13 +71,14 @@ def foot(r):                                                   # how far what li
     p = kit[r[0]][0][0]; w = world(p, r); low = p[:, 1] < p[:, 1].min() + .9; return max(1., (r[2] + 1.5 - float(under(w[low, 0], w[low, 2]).min())) / (-float(p[:, 1].min()) * r[6]))
 FOOT = [foot(r) for r in P]
 B = G.copy()
-for r in P:
+for r, ft in zip(P, FOOT):
     k = r[0]
     if abs(r[1]) > 330 or abs(r[3]) > 330: continue
-    w, _ = dust(k, r, 14 if k != 'boulder' else 30); sea = k in TALL and r[2] < 2 and r[3] > 30
+    w, _ = dust(k, r, 14 if k != 'boulder' else 30); sea = k in TALL and r[2] < 2
     i = np.floor((w[:, 0] + S / 2) / dx).astype(int); j = np.floor((w[:, 2] + S / 2) / dx).astype(int); o = (i >= 0) & (j >= 0) & (i < N) & (j < N); i, j, y = i[o], j[o], w[o, 1]
     if not len(i): continue
     top = np.full((N, N), -99., np.float32)
+    if sea and ft > 1: w[:, 1] = np.where(w[:, 1] < 0, w[:, 1] * ft, w[:, 1]); y = w[o, 1]
     if sea:   # solid where the rock stands in your way at the water or on the sand. An overhang above leaves room beneath, and what spreads out below is a shelf
         g = np.maximum(G[j, i], -.7); f = np.zeros((N, N), bool); o = (y > g) & (y < g + 1.5); f[j[o], i[o]] = True; f = binary_fill_holes(binary_closing(np.pad(f, 3), iterations=2)[3:-3, 3:-3]); o = y < -.7; np.maximum.at(top, (j[o], i[o]), y[o]); top[f] = 40
     else: np.maximum.at(top, (j, i), y); top = np.where(top < -90, -99, top)

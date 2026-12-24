@@ -63,7 +63,7 @@ export class Water {
       vec4 H=vec4(l.x,r.x,t.x,d.x),Z=H+vec4(B(-1,0),B(1,0),B(0,-1),B(0,1));bvec4 k=greaterThan(H,vec4(W));float eta=e,in_=0.;
       if(!w){float a=0.,m=0.;for(int j=-1;j<2;j++)for(int i=-1;i<2;i++){float q=S(i,j).x;if(q>W){a+=q+B(i,j);m+=1.;}}float G=texelFetch(tB,c,0).g;eta=m>0.?min(a/m,b-.01):G-.8;
        // rock standing in the water: the surface runs on level into it, so there is no gap at its face
-       if(G<1.&&b>30.){if(m>0.)eta=a/m;else{vec4 q=vec4(texelFetch(tEp,c+ivec2(1,0),0).r,texelFetch(tEp,c-ivec2(1,0),0).r,texelFetch(tEp,c+ivec2(0,1),0).r,texelFetch(tEp,c-ivec2(0,1),0).r);eta=clamp(dot(q,vec4(.25)),-3.,3.);}in_=max(0.,eta-G);}}
+       if(G<1.&&b-G>1.){if(m>0.)eta=a/m;else{vec4 q=vec4(texelFetch(tEp,c+ivec2(1,0),0).r,texelFetch(tEp,c-ivec2(1,0),0).r,texelFetch(tEp,c+ivec2(0,1),0).r,texelFetch(tEp,c-ivec2(0,1),0).r);eta=clamp(dot(q,vec4(.25)),-3.,3.);}in_=max(0.,eta-G);}}
       vec4 q=mix(vec4(eta),Z,vec4(k));vec2 g=vec2(q.y-q.x,q.w-q.z)/(2.*uDx);vec2 v=w?.5*vec2(s.y+l.y,s.z+t.z):vec2(0);float sp=length(v),dv=(s.y-l.y+s.z-t.z)/uDx,cu=abs((d.y-t.y)-(r.z-l.z))/(2.*uDx);
       vec4 f=texture(tF,vUv-v*uFdt/(uN*uDx));float st=length(g);
       float make=w?clamp((st-.24)*2.2,0.,1.)*smoothstep(.25,1.6,sp)+clamp(-dv*.55-.30,0.,1.)*smoothstep(.02,.2,h)*smoothstep(.3,1.4,sp)+clamp(sp*.30-.62,0.,.6)+clamp(cu*.20-.42,0.,.5)*smoothstep(.5,1.5,sp):0.;
