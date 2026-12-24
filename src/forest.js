@@ -5,7 +5,7 @@ import { common, quad } from './light.js';
 import { landGLSL, unpack } from './ground.js';
 
 const wind = `uniform float uWind;vec3 sway(vec3 p,float k,float ph){float g=sin(uTime*.8+p.x*.045+p.z*.03)*.5+sin(uTime*1.9+p.x*.11+ph*6.)*.3,f=sin(uTime*4.3+ph*20.+p.y*2.)*.12;return vec3(g+f,-.12*abs(g),.5*g-f)*k*(.35+.65*uWind);}`;
-const leafGLSL = `vec3 leafLight(vec3 c,vec3 N,vec3 V,float sh,float ao){float nl=dot(N,uL),t=pow(sat(dot(-V,uL)*.5+.5),4.);return c*uSun*.3183*sh*(sat(nl*.72+.28)*(.45+.55*ao))+c*vec3(1.20,1.25,.45)*uSun*.3183*sh*t*.62*(.4+.6*ao)+c*amb(N)*(ao*1.15+.10)+uSun*.0065*sh*pow(sat(dot(N,normalize(uL+V))),18.)*ao;}`;
+const leafGLSL = `vec3 leafLight(vec3 c,vec3 N,vec3 V,float sh,float ao){float nl=dot(N,uL),t=pow(sat(dot(-V,uL)*.5+.5),4.);return c*uSun*.3183*sh*(sat(nl*.72+.28)*(.45+.55*ao))+c*vec3(1.20,1.25,.45)*uSun*.3183*sh*t*.62*(.4+.6*ao)+c*amb(N)*(ao*1.15+.10)+uSun*(.0065+.02*uWet)*sh*pow(sat(dot(N,normalize(uL+V))),18.)*ao+amb(vec3(0,1,0))*uWet*.05*ao*pow(1.-sat(dot(N,V)),3.);}`;
 // h and w: room each plant needs in its picture. far: where the picture takes over. tint: the colour of its leaves
 const KINDS = [
   { h: 12.0, w: 6.0, far: 88, tint: [1, 1, 1] },                         // 0 spreading broadleaf
@@ -56,7 +56,7 @@ const tintGLSL = `vec3 tint(float h,vec2 p){vec3 t=mix(vec3(.80,1.04,.86),vec3(1
 
 const nearVS = `in vec3 aA;in vec4 aI;in vec2 aJ;out vec3 vP,vN,vC;out vec2 vU;out vec4 vA;`;
 const nearMain = `float s=aI.w,c=cos(aJ.x),n=sin(aJ.x);mat2 R=mat2(c,-n,n,c);vec3 q=position*s;q.xz=R*q.xz;vN=normal;vN.xz=R*vN.xz;vP=aI.xyz+q+sway(aI.xyz+q,aA.y*s*1.6,aJ.y+aA.x);vU=uv;vA=vec4(aA.x,aA.z,aJ.y,0);vC=aI.xyz;`;
-const bark = `float barkH(vec2 u,vec3 p,float palm){if(palm>.5){float f=fract(p.y*4.2+.12*vn(u*vec2(9.,3.)));return smoothstep(0.,.75,f)*smoothstep(1.,.88,f)*.8+.2*vn(vec2(u.x*40.,p.y*6.));}float w=vn(vec2(u.x*9.,p.y*.8))*2.;return (1.-abs(vn(vec2(u.x*17.+w,p.y*1.3))*2.-1.))*.6+vn(vec2(u.x*42.+w,p.y*5.))*.4;}
+export const bark = `float barkH(vec2 u,vec3 p,float palm){if(palm>.5){float f=fract(p.y*4.2+.12*vn(u*vec2(9.,3.)));return smoothstep(0.,.75,f)*smoothstep(1.,.88,f)*.8+.2*vn(vec2(u.x*40.,p.y*6.));}float w=vn(vec2(u.x*9.,p.y*.8))*2.;return (1.-abs(vn(vec2(u.x*17.+w,p.y*1.3))*2.-1.))*.6+vn(vec2(u.x*42.+w,p.y*5.))*.4;}
  vec3 bark(vec2 u,vec3 p,float palm){float r=barkH(u,p,palm),q=vn(p.xz*3.+p.y*.9),l=vn(vec2(u.x*11.,p.y*3.1)+9.);vec3 c=mix(vec3(.060,.046,.034),vec3(.27,.225,.175),r)*(.75+.5*vn(p.xz*2.+p.y*1.7));c=mix(c,vec3(.36,.36,.31),smoothstep(.66,.80,l)*.55*(1.-palm));return mix(c,vec3(.060,.088,.024)*(.6+.8*r),smoothstep(.45,.75,q+.35*exp(-max(0.,p.y)*.8))*.75*(1.-palm*.7));}`;
 
 export async function makeForest({ R, U, ground, plants, tex, scene, shadow, phone }) {

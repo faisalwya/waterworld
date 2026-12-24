@@ -17,6 +17,8 @@ export function makeSurface({ U, info, ground, water, solid, tex, scene, phone, 
     y+=(textureLod(tA,w/67.,D/90.).x*2.2*exp(-D/500.)+textureLod(tC,w/11.3,D/14.).x*exp(-D/40.)*.8)*o*uWind;vK=o;vP=vec3(w.x,y,w.y);gl_Position=projectionMatrix*viewMatrix*vec4(vP,1);}`,
     fragmentShader: `${common}${landGLSL}${stuffGLSL}${swellGLSL}${sceneGLSL}uniform sampler2D tA,tC,tFoam;uniform float uWind,uUnder;in vec3 vP;in float vK;out vec4 o;
    float pour(float a,float y,float D){float b=y*1.1+uTime*4.2;a+=.10*vn(vec2(a*3.,b*.6));return vn(vec2(a*2.3,b*.5))*.42+vn(vec2(a*7.,b*1.1))*.33+mix(.5,vn(vec2(a*19.,b*2.1)),exp(-D/28.))*.25;}
+   vec2 rings(vec2 p){ // where raindrops land, each spreading a ring
+    vec2 g=vec2(0);for(int i=0;i<3;i++){float s=1.7+1.3*float(i);vec2 q=p*s+float(i)*7.3,c=floor(q);float n=hash(c+float(i)*17.),t=uTime*(1.3+.3*float(i))+n*9.,k=floor(t),f=t-k;if(hash(c+k*3.1)>uRain*.95)continue;vec2 d=q-c-.28-.44*hash2(c+k);float r=length(d)+1e-4,w=f*.30;g+=d/r*sin((r-w)*46.)*exp(-abs(r-w)*26.)*(1.-f)*(1.-f);}return g;}
    vec3 mirror(vec3 p,vec3 r,float rough){ // what the surface reflects: the picture where it can, the lie of the land where it cannot, the sky beyond
     vec3 sky=skyAt(r,rough*5.);float t=.35+.02*length(p-uEye),pt=0.;vec2 hit=vec2(-1);float j=ign(gl_FragCoord.xy);
     for(int i=0;i<${phone ? 14 : 24};i++){vec3 q=p+r*t*(1.+.25*j);vec4 c=uVP*vec4(q,1);if(c.w<=0.)break;vec2 u=c.xy/c.w*.5+.5;if(u.x<0.||u.x>1.||u.y<0.||u.y>1.)break;float z=lin(texture(tDep,u).r);if(z<c.w-.02&&c.w-z<.6+t*.45){ // step back to the edge
@@ -31,6 +33,7 @@ export function makeSurface({ U, info, ground, water, solid, tex, scene, phone, 
     vec3 a1=texture(tA,p.xz/67.).xyz,c1=texture(tC,p.xz/11.3).xyz,c2=texture(tC,vec2(p.z,-p.x)/4.1+.37).xyz;s+=(a1.yz*2.2*far+c1.yz*.95+vec2(-c2.z,c2.y)*.35)*(.10+.90*wind)*smoothstep(.02,.5,dep);
     float ph=fract(uTime*.55),q0=ph,q1=fract(ph+.5),mixw=abs(1.-2.*ph);vec2 u0=p.xz-v*(q0-.5)*1.8,u1=p.xz-v*(q1-.5)*1.8;float run=sat(sp*.65)*smoothstep(.01,.08,dep);
     if(run>.01&&D<220.){vec2 r0=texture(tC,u0/3.4).yz+.6*texture(tC,u0/1.17+.5).yz,r1=texture(tC,u1/3.4+.31).yz+.6*texture(tC,u1/1.17+.7).yz;s+=mix(r0,r1,mixw)*run*1.15*exp(-D/120.);}
+    if(uRain>.01&&D<60.)s+=rings(p.xz)*.75*exp(-D/16.)*smoothstep(.004,.03,dep);
     vec3 Nn=normalize(vec3(-s.x,1,-s.y)),V=(uEye-p)/D;bool below=dot(V,vec3(0,1,0))<0.&&uUnder>.5;
     vec2 uv=gl_FragCoord.xy/uRes;float z0=lin(texture(tDep,uv).r),zs=lin(gl_FragCoord.z);
     if(below){ // from underneath: the bright window overhead, a dim mirror beyond it
@@ -39,20 +42,22 @@ export function makeSurface({ U, info, ground, water, solid, tex, scene, phone, 
     // looking in: bend the view, then let the water take its share of the light on the way
     float thick=max(0.,z0-zs);vec2 off=-Nn.xz*mat2(uVP[0][0],uVP[2][0],uVP[0][1],uVP[2][1])*.0;vec3 bn=mat3(viewMatrix)*vec3(Nn.x,0,Nn.z);off=bn.xy*sat(thick*.6)*.085*vec2(uRes.y/uRes.x,1.)/(1.+D*.04);
     vec2 ur=clamp(uv+off,vec2(.001),vec2(.999));float dr=texture(tDep,ur).r;if(lin(dr)<zs){ur=uv;dr=texture(tDep,uv).r;}vec3 bed=texture(tCol,ur).rgb;vec3 q=worldAt(ur,dr);float path=dr>=1.?80.:min(distance(q,p),80.);if(D>400.)path=max(path,dep/max(.05,V.y));
-    float milk=cov.r*k;vec3 sig=mix(SIG,vec3(.40,.085,.075),milk);vec3 T=exp(-sig*path);float sh=k>0.?shade(p+vec3(0,.05,0),vec3(0,1,0),ign(gl_FragCoord.xy)):1.;
-    vec3 E0=uSun*.3183*max(.12,uL.y)*sh+amb(vec3(0,1,0));vec3 body=mix(vec3(.0035,.050,.066),vec3(.030,.165,.170),max(milk*.9,smoothstep(12.,1.5,dep)*.55))*1.25;float deep=1.-exp(-path*mix(.16,.42,milk));vec3 L=bed*T+body*E0*deep*(1.-T*.6);
+    float milk=cov.r*k,mud=sat(F.y-1.)*k;vec3 sig=mix(SIG,vec3(.40,.085,.075),milk);sig=mix(sig,vec3(1.3,1.75,2.8),mud*(.35+.65*mud));vec3 T=exp(-sig*path);float sh=k>0.?shade(p+vec3(0,.05,0),vec3(0,1,0),ign(gl_FragCoord.xy)):1.;
+    vec3 E0=uSun*.3183*max(.12,uL.y)*sh+amb(vec3(0,1,0));vec3 body=mix(vec3(.0035,.050,.066),vec3(.030,.165,.170),max(milk*.9,smoothstep(12.,1.5,dep)*.55))*1.25;body=mix(body,vec3(.150,.112,.062),mud*.92);float deep=1.-exp(-path*mix(.16,.42,milk));vec3 L=bed*T+body*E0*deep*(1.-T*.6);
     float crest=smoothstep(.12,.9,p.y-(k>.5?0.:0.))*step(p.y,3.)*wind;L+=vec3(.02,.22,.19)*uSun*.3183*sh*crest*pow(sat(dot(-V,normalize(uL*vec3(1,.2,1)))*.6+.4),3.)*.9;
     float edge=smoothstep(.006,.09,dep);
     // looking at: mirror and the sun's glitter
-    float rough=clamp(.07+(1.-exp(-D/260.))*.20*(.4+.6*wind)+.05*wind+run*.09,.06,.34);float fr=.02+.98*pow(1.-nv,5.)*(1.-rough*.9);fr*=edge;vec3 rd=reflect(-V,normalize(mix(Nn,vec3(0,1,0),.72*smoothstep(40.,260.,D))));rd.y=abs(rd.y)+.004;vec3 M=mirror(p+vec3(0,.03,0),normalize(rd),rough);
-    L=mix(L,M,fr);{vec3 H=normalize(uL+V);float a=max(rough*rough,.006),nh=sat(dot(Nn,H));L+=uSun*sat(dot(Nn,uL))*min(D_GGX(nh,a),160.)*(.02+.98*pow(1.-sat(dot(V,H)),5.))*.25/max(.08,nv)*sh*edge;}
+    float rough=clamp(.07+(1.-exp(-D/260.))*.20*(.4+.6*wind)+.05*wind+run*.09+uRain*.07,.06,.38);float fr=.02+.98*pow(1.-nv,5.)*(1.-rough*.9);fr*=edge;vec3 rd=reflect(-V,normalize(mix(Nn,vec3(0,1,0),.72*smoothstep(40.,260.,D))));rd.y=abs(rd.y)+.004;vec3 M=mirror(p+vec3(0,.03,0),normalize(rd),rough);
+    L=mix(L,M,fr);{vec3 H=normalize(uL+V);float a=max(rough*rough,.006),nh=sat(dot(Nn,H));L+=uSun*sat(dot(Nn,uL))*min(D_GGX(nh,a),160.)*(.02+.98*pow(1.-sat(dot(V,H)),5.))*.25/max(.08,nv)*sh*edge*(1.-smoothstep(.10,.40,uRain));}
     // foam: laces that stretch with the flow, thinning as it ages
     float fall=smoothstep(.75,1.9,E.w)*k*smoothstep(.008,.05,dep);float fo=F.x*k;if(k<1.){float f=-dep;fo=mix(smoothstep(-1.5,-.2,f)*(.35+.4*sin(f*2.+uTime*.8+4.*vn(p.xz*.05)))+smoothstep(.62,.95,a1.x*3.+swell(p.xz).x*1.1)*.4,fo,k);}fo+=smoothstep(.10,.26,a1.x*2.2*wind)*smoothstep(1.,3.,dep)*.10*wind*smoothstep(.5,2.,uSwell)*exp(-D/90.);
     if(fo>.01){vec3 f0=texture(tFoam,u0/2.9).rgb,f1=texture(tFoam,u1/2.9+.43).rgb;vec3 f=mix(f0,f1,mixw);float big=texture(tFoam,p.xz/23.).b;float pat=f.r*.62+f.g*.38*exp(-D/50.)+.19*(1.-exp(-D/50.));float cover=sat(fo*1.25+(big-.5)*.35*fo);float m=smoothstep(1.-cover,1.-cover+.42,pat+cover*.30)*sat(fo*4.);m=max(m,sat(F.w*1.15-.25)*k*(.55+.45*pat));
-     vec3 fc=vec3(.80,.84,.85)*(uSun*.3183*sh*sat(dot(normalize(Nn+vec3((f.r-.5)*.9,0,(f.g-.5)*.9)),uL)*.7+.3)+amb(vec3(0,1,0)));L=mix(L,fc,m*.93*smoothstep(.004,.03,dep+.02*m));
+     // a brook tumbling downhill is torn: water shows between the white
+     float tor=smoothstep(.16,.40,E.w)*(1.-fall)*k*smoothstep(1.1,.4,dep),fin=mix(texture(tFoam,u0/1.25).r,texture(tFoam,u1/1.25+.2).r,mixw);m*=mix(1.,.16+.84*smoothstep(.22,.70,fin*.62+f.r*.45),tor);
+     vec3 fc=vec3(.80,.84,.85)*(uSun*.3183*sh*sat(dot(normalize(Nn+vec3((f.r-.5)*.9,0,(f.g-.5)*.9)),uL)*.7+.3)+amb(vec3(0,1,0)))*mix(1.,.62+.5*fin,.7*sat(fo))*mix(vec3(1),vec3(.88,.77,.60),mud);L=mix(L,fc,m*.93*smoothstep(.004,.03,dep+.02*m));
      L+=vec3(.01,.35,.75)*uNight*m*(.05+.25*F.w)*smoothstep(1.5,.2,p.y)*.35;}
     if(fall>.01){vec2 dn=normalize(W.xy+1e-4);float n=mix(pour(p.x,p.y,D),pour(p.z+40.,p.y,D),smoothstep(.35,.65,dn.x*dn.x));float m=smoothstep(.60-.42*smoothstep(.02,.16,dep),.86-.30*smoothstep(.02,.16,dep),n);
-     vec3 fc=mix(vec3(.55,.66,.67),vec3(.88,.92,.93),n)*(uSun*.3183*sh*sat(dot(normalize(vec3(-W.x,.8,-W.y)),uL)*.6+.4)+amb(normalize(vec3(-W.x,.8,-W.y))));L=mix(L,fc,m*fall*.92);}
+     vec3 fc=mix(vec3(.55,.66,.67),vec3(.88,.92,.93),n)*(uSun*.3183*sh*sat(dot(normalize(vec3(-W.x,.8,-W.y)),uL)*.6+.4)+amb(normalize(vec3(-W.x,.8,-W.y))));fc*=mix(1.,.55+.55*n,sat(uRain*2.))*mix(vec3(1),vec3(.88,.77,.60),mud);L=mix(L,fc,m*fall*.92);}
     L=air(L,p);vec3 raw=texture(tCol,uv).rgb;o=vec4(mix(raw,L,smoothstep(.006,.035,dep+(1.-k))),1);}` });
   const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = 1; scene.add(mesh);
 

@@ -30,6 +30,31 @@ def coast(x):
     return mix(near + arms, wide, ss(240, 520, a))
 
 
+# side streams: each a line of (x, z, height of its bed). The first runs from the walled-up spring, the others only in rain
+POOL = (-50.5, -121.5, 6.6, 31.4, 34.0, 34.75)     # the spring: x, z, radius, floor, water level, rim
+GATE = (-45.3, -117.4)                              # the notch in its rim
+GULLIES = [([(-49, -120.4, 31.7), (-45.3, -117.4, 31.8), (-43.4, -115.2, 29.4), (-40, -111, 26.4), (-37.5, -103, 23.7), (-33, -97, 21.7), (-26, -93.5, 20.1), (-20, -88, 18.0), (-15.6, -85.6, 16.6), (-13, -84.8, 14.4)], 1.25),
+           ([(58, -130, 41.7), (54, -126, 35.9), (50, -118, 29.2), (45, -112, 25.0), (41.5, -110.8, 21.4)], .8),
+           ([(-56, -65, 20.7), (-50, -62, 17.3), (-42, -63, 14.4), (-34, -58, 12.5), (-26, -55, 11.5), (-20, -54, 9.7)], .8)]
+
+
+def gullies(x, z, h):
+    """Cuts the side streams and the spring's pool. Returns heights and how near each point is to one (metres)."""
+    near = np.full(h.shape, 99., np.float32); wob = noise(x / 3.1, z / 3.1, 61)
+    px, pz, R, lo, lev, rim = POOL; r = np.hypot(x - px, z - pz) + .7 * noise(x / 4, z / 4, 62); k = r < 30
+    h = np.where(k, np.maximum(h, rim - .85 * np.maximum(0, r - R - .6) - 9 * ss(R + .3, R - 1.5, r)), h)
+    h = np.where(k, np.minimum(h, lo + (rim - lo) * ss(.5, 1.02, r / R) + 1.7 * np.maximum(0, r - R - .4)), h); near = np.where(k, np.minimum(near, np.maximum(0, r - R)), near)
+    for pts, w in GULLIES:
+        best = np.full(h.shape, 1e9, np.float32); bed = np.zeros_like(best)
+        for (ax, az, ah), (bx, bz, bh) in zip(pts[:-1], pts[1:]):
+            vx, vz = bx - ax, bz - az; t = np.clip(((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz), 0, 1); d = np.hypot(x - ax - t * vx, z - az - t * vz); u = d < best
+            best = np.where(u, d, best); bed = np.where(u, ah + (bh - ah) * t, bed)
+        q = (bed + .5 * wob) / 1.5; f = q - np.floor(q); step = 1.5 * (np.floor(q) + ss(.62, .98, f)) - .5 * wob; bed = np.where(w > 1, bed * .35 + step * .65, bed * .5 + step * .5)
+        d = best + .45 * wob; wall = bed + 1.25 * np.maximum(0, d - w) - .18 * ss(w, 0, d)
+        h = np.where(best < 14, np.minimum(h, wall), h); near = np.minimum(near, np.maximum(0, best - w))
+    return h, near
+
+
 def ground(x, z, detail=True):
     x = np.asarray(x, np.float32); z = np.asarray(z, np.float32)
     m = {}
@@ -94,6 +119,7 @@ def ground(x, z, detail=True):
     karst = 14 + 10 * fbm(x / 120, z / 120, 3, 46) + smax(towers(150, 40, 175, .72) * (.4 + .8 * inland), towers(88, 41, 95, .7), 12) + 13 * fbm(x / 30, z / 30, 4, 42)
     karst = karst + 210 * ss(500, 1700, -d) * ridged(x / 700, z / 700, 5, 43) ** 2
     land = mix(land, np.maximum(karst * ss(0, 60, -d), land * .4), out)
+    land, near = gullies(x, z, land)
     # ---- join land and sea along the beach
     beach = np.interp(-d, [-200, 0, 10, 30, 60], [-2, .0, .75, 1.9, 2.4])
     k = ss(4, 34 , -d); land_ = np.where(d > 0, 0, mix(beach, land, np.maximum(k, ss(rw + 9, rw + 1, adx) * ss(-2, 16, -d) * ss(200, 100, a))))
@@ -105,6 +131,7 @@ def ground(x, z, detail=True):
         dry = ss(-.4, 1.2, h)
         h = h + .10 * fbm(x / 4, z / 4, 3, 50) * dry * (1 - .7 * interr) + .05 * noise(x / 1.4, z / 1.4, 53) * (1 - dry * .5)
     m['travertine'] = np.maximum(interr, ss(26, 18, pr) * .55) * (cliff < .5)
+    m['travertine'] = np.maximum(m['travertine'], .8 * ss(1.3, .1, near)); m['gully'] = near
     m['terr'] = interr
     m['d'] = d; m['adx'] = adx; m['rw'] = rw; m['cliff'] = cliff; m['reef'] = reef; m['side'] = side
     return h.astype(np.float32), m

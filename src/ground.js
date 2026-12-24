@@ -38,7 +38,7 @@ Stone stone(vec3 p,vec3 N,float cav,float ao,float wetline){ // pale limestone: 
  col*=.62+.55*cav;col*=.80+.4*h2;float top=smoothstep(.30,.70,N.y+.35*(h-.5)+.25*(big-.5));vec3 moss=mix(vec3(.050,.085,.018),vec3(.12,.15,.035),h2*big*1.7);col=mix(col,moss,top*.88*smoothstep(2.,5.,wetline));
  col=mix(col,moss*.7,smoothstep(.55,.35,ao)*.5*smoothstep(2.,6.,wetline)*smoothstep(.45,.6,big));
  float tide=smoothstep(1.35,.5,wetline+.7*(h-.5));col=mix(col,vec3(.040,.042,.034)+.05*h2,tide*.85);col=mix(col,vec3(.55,.52,.44)*(.6+.6*h2),smoothstep(.5,.0,abs(wetline-1.7-.5*h))*.35);
- return Stone(col,n,mix(.72,.34,max(tide,seep*.5)));}
+ float rw=uWet*(.35+.65*sat(N.y*.8+.45))*smoothstep(.0,1.5,wetline);col*=1.-.42*rw;return Stone(col,n,mix(.72,.34,max(max(tide,seep*.5),rw*.9)));}
 `;
 
 const vsPatch = `${common}${landGLSL}
@@ -74,7 +74,7 @@ export function makeGround({ R, draw, U, info, ground, solid, far, water, tex, s
    void main(){vec3 p=vP;float k=inner(p.xz),D=length(p-uEye);vec4 a=texture(tLN,NUV(p.xz)),b=texture(tFN,FUV(p.xz));vec4 t=mix(b,a,k);vec2 g=t.xy;float ao=t.z;vec4 cov=k>0.?texture(tCov,NUV(p.xz))*k:vec4(0);vec4 F=k>0.?texture(tF,NUV(p.xz)):vec4(0);
     if(k<1.){float land=smoothstep(4.,9.,p.y);cov.g=mix(max(cov.g,land*smoothstep(1.9,1.2,length(g))),cov.g,k);F.y=mix(smoothstep(.6,.0,p.y),F.y,k);F.z=mix(max(0.,-p.y),F.z,k);}
     float slope=length(g),fine=exp(-D/45.);vec3 N=normalize(vec3(-g.x,1,-g.y));float big=fbm(p.xz*.07),mid=fbm(p.xz*.5);
-    float wetF=F.y;float sandy=smoothstep(3.1,1.3,p.y+1.6*(big-.5))*(1.-cov.r),rocky=smoothstep(.80,1.25,slope+.5*(big-.5))*(1.-cov.r*.6),trav=max(cov.r,smoothstep(.02,.25,F.z)*smoothstep(1.8,2.6,p.y)*.85);
+    F.y=max(min(F.y,1.),uWet*(.50+.5*smoothstep(.62,.38,vn(p.xz*.55)*.7+vn(p.xz*2.1)*.3+slope*.4)));float wetF=F.y;float sandy=smoothstep(3.1,1.3,p.y+1.6*(big-.5))*(1.-cov.r),rocky=smoothstep(.80,1.25,slope+.5*(big-.5))*(1.-cov.r*.6),trav=max(cov.r,smoothstep(.02,.25,F.z)*smoothstep(1.8,2.6,p.y)*.85);
     vec3 rs=rel(p.xz/3.7,1),rs2=rel(p.zx/1.13+.4,1),rl=rel(p.xz/2.6,2),rr=rel(p.xz/3.1,0),rr2=rel(p.zx/.9,0);
     vec3 sand=mix(vec3(.62,.525,.385),vec3(.76,.69,.555),smoothstep(-.6,1.,p.y)*.6+.4*mid)*(.84+.28*rs.x);
     // forest floor: fallen leaves over dark earth, with moss where it stays damp
@@ -103,22 +103,26 @@ export function makeGround({ R, draw, U, info, ground, solid, far, water, tex, s
 
   // ---- rock
   const at = (x, z) => { const u = (x + 256) * 2 - .5, v = (z + 256) * 2 - .5, i = Math.max(0, Math.min(n - 2, Math.floor(u))), j = Math.max(0, Math.min(n - 2, Math.floor(v))), a = Math.min(1, Math.max(0, u - i)), b = Math.min(1, Math.max(0, v - j)), g = (I, J) => solid[J * n + I]; return (g(i, j) * (1 - a) + g(i + 1, j) * a) * (1 - b) + (g(i, j + 1) * (1 - a) + g(i + 1, j + 1) * a) * b; };
-  const kinds = {}, spots = info.rocks.map(r => ({ k: r[0], x: r[1], y: r[2], z: r[3], a: r[4], s: r[5], sy: r[6] }));
+  const kinds = {}, spots = info.rocks.map(r => ({ k: r[0], x: r[1], y: r[2], z: r[3], a: r[4], s: r[5], sy: r[6], dam: r[7] }));
   const rockVS = `in vec4 aA,aB;in vec4 aNA;in float aC;uniform vec4 uQ;vec3 rP,rN;void rock(){vec3 q=position*uQ.w+uQ.xyz;float c=cos(aA.w),s=sin(aA.w);vec3 S=vec3(aB.x,aB.y,aB.x);vec3 v=q*S,m=aNA.xyz/S;rP=aA.xyz+vec3(v.x*c+v.z*s,v.y,-v.x*s+v.z*c);rN=normalize(vec3(m.x*c+m.z*s,m.y,-m.x*s+m.z*c));}`;
   const build = buf => { for (const e of rockList) { const inst = spots.filter(s => s.k === e.k); if (!inst.length) continue; const small = e.k === 'boulder' || e.k === 'slab';
-      kinds[e.k] = { inst, small, lod: e.l.map((l, li) => { const g = new THREE.InstancedBufferGeometry(), I = (T, o, c) => new T(buf, o, c); g.setAttribute('position', new THREE.BufferAttribute(I(Uint16Array, l.p, l.n * 3), 3)); g.setAttribute('aNA', new THREE.BufferAttribute(I(Int8Array, l.a, l.n * 4), 4, true)); g.setAttribute('aC', new THREE.BufferAttribute(I(Uint8Array, l.c, l.n), 1, true)); g.setIndex(new THREE.BufferAttribute(l.w ? I(Uint32Array, l.i, l.t * 3) : I(Uint16Array, l.i, l.t * 3), 1));
+      kinds[e.k] = { inst, small }; kinds[e.k].lod = e.l.map((l, li) => { const g = new THREE.InstancedBufferGeometry(), I = (T, o, c) => new T(buf, o, c); g.setAttribute('position', new THREE.BufferAttribute(I(Uint16Array, l.p, l.n * 3), 3)); g.setAttribute('aNA', new THREE.BufferAttribute(I(Int8Array, l.a, l.n * 4), 4, true)); g.setAttribute('aC', new THREE.BufferAttribute(I(Uint8Array, l.c, l.n), 1, true)); g.setIndex(new THREE.BufferAttribute(l.w ? I(Uint32Array, l.i, l.t * 3) : I(Uint16Array, l.i, l.t * 3), 1));
         const A = new THREE.InstancedBufferAttribute(new Float32Array(inst.length * 4), 4), B = new THREE.InstancedBufferAttribute(new Float32Array(inst.length * 4), 4); g.setAttribute('aA', A); g.setAttribute('aB', B); g.instanceCount = 0; const uQ = { value: new THREE.Vector4(...l.o, l.s) };
         const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { ...U, uQ }, vertexShader: `${common}${rockVS}out vec3 vP,vN;out vec2 vA;out float vL;void main(){rock();vP=rP;vN=rN;vA=vec2(max(0.,aNA.w),aC);vL=${small ? '9.' : 'rP.y'};gl_Position=projectionMatrix*viewMatrix*vec4(rP,1);}`, fragmentShader: `${common}${landGLSL}${stuffGLSL}in vec3 vP,vN;in vec2 vA;in float vL;out vec4 o;
-          void main(){vec3 N=normalize(vN);float k=inner(vP.xz);vec4 F=k>0.?texture(tF,NUV(vP.xz)):vec4(0);float eta=k>.5?surf(vP.xz).x:0.;float ao=vA.x*vA.x*.35+vA.x*.65;Stone s=stone(vP,N,vA.y,ao,vL);if(${small ? 'true' : 'false'}){s.c*=.82;}
+          void main(){vec3 N=normalize(vN);float k=inner(vP.xz);vec4 F=k>0.?texture(tF,NUV(vP.xz)):vec4(0);F.y=min(F.y,1.);float eta=k>.5?surf(vP.xz).x:0.;float ao=vA.x*vA.x*.35+vA.x*.65;Stone s=stone(vP,N,vA.y,ao,vL);if(${small ? 'true' : 'false'}){s.c*=.82;}
            float d=max(0.,(k>.5?eta:0.)-vP.y);float near=smoothstep(1.1,.0,vP.y-eta-.35*fbm(vP.xz*.8))*step(.03,F.z);if(${small ? 'true' : 'false'}){s.c*=mix(1.,.45,near);s.r=mix(s.r,.3,near);}
            float sh=k>0.?shade(vP,N,ign(gl_FragCoord.xy)):1.;vec3 V=normalize(uEye-vP),L;if(d>.02&&(F.z>.03||k<1.)&&(vP.y<20.?d<30.:d<F.z+.4))L=sunk(vP,d,sh,s.n,s.c,ao);else{L=s.c*(uSun*.3183*sat(dot(s.n,uL))*sh+amb(s.n)*ao);L+=s.c*uSun*.02*sat(-N.y*.6+.4)*ao*sat(uL.y);L+=gloss(s.n,V,s.r,.035)*sh*.6;}
            o=vec4(air(L,vP),1);}` })); m.frustumCulled = false; scene.add(m);
         const sm = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { uQ }, side: THREE.DoubleSide, vertexShader: `${rockVS}void main(){rock();gl_Position=projectionMatrix*viewMatrix*vec4(rP-rN*.12,1);}`, fragmentShader: `precision highp float;out vec4 o;void main(){o=vec4(1);}` });
         // shadows always use the middle mesh, every piece in the valley
-        if (li === 1) { const sg = g.clone(); const a2 = new THREE.InstancedBufferAttribute(new Float32Array(inst.length * 4), 4), b2 = a2.clone(); let c = 0; for (const s of inst) if (Math.abs(s.x) < 330 && Math.abs(s.z) < 330) { a2.setXYZW(c, s.x, s.y, s.z, s.a); b2.setXYZW(c, s.s, s.sy, 0, 0); c++; } sg.setAttribute('aA', a2); sg.setAttribute('aB', b2); sg.instanceCount = c; shadow.forEach(q => { const w = new THREE.Mesh(sg, sm); w.frustumCulled = false; q.add(w); }); }
-        return { g, A, B }; }) }; } };
+        if (li === 1) { const sg = g.clone(); const a2 = new THREE.InstancedBufferAttribute(new Float32Array(inst.length * 4), 4), b2 = a2.clone(); let c = 0; for (const s of inst) if (Math.abs(s.x) < 330 && Math.abs(s.z) < 330) { a2.setXYZW(c, s.x, s.y, s.z, s.a); b2.setXYZW(c, s.s, s.sy, 0, 0); c++; } sg.setAttribute('aA', a2); sg.setAttribute('aB', b2); sg.instanceCount = c; kinds[e.k].sh = [a2, b2]; shadow.forEach(q => { const w = new THREE.Mesh(sg, sm); w.frustumCulled = false; q.add(w); }); }
+        return { g, A, B }; }); } };
   const ball = new THREE.Sphere();
-  return { patches: gGeo, range, at, land, build, landVS: vsPatch,
+  // the picture of slopes is made once; call this after the ground itself has been changed
+  const redo = () => draw(nm('texelFetch(tB,c,0)[k]', .5, 70), LN);
+  // pieces that move: change the spot, then call this
+  const sync = k => { const { inst, sh } = kinds[k]; let c = 0; for (const s of inst) if (Math.abs(s.x) < 330 && Math.abs(s.z) < 330) { sh[0].setXYZW(c, s.x, s.y, s.z, s.a); sh[1].setXYZW(c, s.s, s.sy, 0, 0); c++; } sh[0].needsUpdate = sh[1].needsUpdate = true; };
+  return { redo, sync, spots, patches: gGeo, range, at, land, build, landVS: vsPatch,
     aim(eye, fr) { gGeo.pick(eye, fr, range); for (const k in kinds) { const { inst, lod, small } = kinds[k], c = lod.map(() => 0); for (const s of inst) { const D = Math.hypot(s.x - eye.x, s.z - eye.z, k === 'fall' ? 60 : 0), sc = Math.max(s.s, s.sy); ball.center.set(s.x, k === 'fall' ? 50 : s.y + (small ? 0 : 28 * s.sy), s.z); if (k === 'fall') { ball.center.z = -186; } ball.radius = (small ? 1.6 : k === 'fall' ? 95 : 62) * sc; if (!fr.intersectsSphere(ball) || (small && D > 260 * sc)) continue;
           const l = small ? (D < 18 * sc ? 0 : D < 60 * sc ? 1 : 2) : D < (phone ? 70 : 130) * sc ? 0 : D < (phone ? 260 : 420) * sc ? 1 : 2, L = lod[l], i = c[l]++; L.A.setXYZW(i, s.x, s.y, s.z, s.a); L.B.setXYZW(i, s.s, s.sy, 0, 0); } lod.forEach((L, i) => { L.g.instanceCount = c[i]; L.A.needsUpdate = L.B.needsUpdate = true; }); } } };
 }

@@ -15,6 +15,7 @@ button[aria-pressed=true]{background:var(--ink);color:var(--deep)}
 #ui>*{pointer-events:auto}
 #hint{margin:0;pointer-events:none;text-align:center;text-shadow:0 1px 10px rgba(0,30,38,.8);transition:opacity .8s;font-size:16px;text-wrap:balance}
 .used #hint{opacity:0}
+#act{background:var(--ink);color:var(--deep);font-weight:600;padding:0 20px;border-radius:22px;box-shadow:0 4px 22px rgba(0,30,38,.35)}#act:hover{background:#fff}
 #dock{display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap;justify-content:center;max-width:1000px;padding:7px 10px;border-radius:18px;background:var(--glass);backdrop-filter:blur(14px) saturate(1.2);-webkit-backdrop-filter:blur(14px) saturate(1.2);border:1px solid var(--line)}
 #dock>div{display:flex;align-items:center;gap:2px}
 label{display:flex;align-items:center;gap:10px;padding:0 6px}

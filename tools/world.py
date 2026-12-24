@@ -11,6 +11,11 @@ import land, rocks
 TMP = sys.argv[1]; S, N, FAR, FN = land.SIZE, land.N, land.FAR, land.FN; dx = S / N
 kp = TMP + '/kit.pkl'; kit = pickle.load(open(kp, 'rb')) if os.path.exists(kp) else rocks.build(); pickle.dump(kit, open(kp, 'wb')); rocks.pack(kit, 'src/rocks.js')
 X, Z = land.grid(S, N); G, m = land.ground(X, Z); rx = land.river_x
+# the plug of gravel in the spring's notch. The page needs to know how the ground lies once it is gone
+_tx, _tz = land.GATE[0] - land.POOL[0], land.GATE[1] - land.POOL[1]; _l = np.hypot(_tx, _tz); _tx /= _l; _tz /= _l; _s = (X - land.GATE[0]) * _tx + (Z - land.GATE[1]) * _tz; _q = np.abs((X - land.GATE[0]) * _tz - (Z - land.GATE[1]) * _tx)
+plug = np.where((_q < 4) & (np.abs(_s) < 6), 34.40 - .95 * np.maximum(0, np.abs(_s) - .7) + .12 * noise(X / 1.1, Z / 1.1, 71), -99); _j, _i = np.where(plug > G + .02); j0_, j1_, i0_, i1_ = _j.min(), _j.max() + 1, _i.min(), _i.max() + 1
+spring = {'x': land.POOL[0], 'z': land.POOL[1], 'gate': list(land.GATE), 'dir': [round(float(_tx), 4), round(float(_tz), 4)], 'level': land.POOL[4], 'box': [int(i0_), int(j0_), int(i1_ - i0_), int(j1_ - j0_)], 'open': [round(float(v), 2) for v in G[j0_:j1_, i0_:i1_].ravel()]}
+G = np.maximum(G, plug).astype(np.float32); m['travertine'] *= ~(plug > -90) | (m['gully'] > .1) | (np.abs(_s) > 5)
 def at(A, x, z): q = map_coordinates(A, [np.atleast_1d(np.asarray(z, np.float64) + S / 2) / dx - .5, np.atleast_1d(np.asarray(x, np.float64) + S / 2) / dx - .5], order=1, mode='nearest'); return q if np.ndim(x) else float(q[0])
 rng = np.random.RandomState(9)
 
@@ -42,6 +47,7 @@ P = [(k, x, y, z, a, s, sy * (s if x * x + z * z < 1e5 else 1)) for k, x, y, z, 
 # boulders: along the river, under the fall, at the foot of the walls, on the beach
 bs = []
 def stone(x, z, s, deep=.35):
+    if float(at(m['gully'], x, z)) < 1.2 + s: return
     if all(np.hypot(x - b[1], z - b[3]) > (s + b[5]) * .8 for b in bs): bs.append((rng.choice(['boulder', 'slab']), x, float(at(G, x, z)) + s * (.35 - deep), z, rng.uniform(0, 6.3), s, s * rng.uniform(.8, 1.15)))
 for _ in range(22): a = rng.uniform(-.35, np.pi + .35); r = rng.uniform(13, 20); stone(rx(-171) + np.cos(a) * r * 1.35, -169 + np.sin(a) * r * .9 - 4, rng.uniform(.7, 2.9))
 for _ in range(16): stone(rx(-180) + rng.normal(0, 10), -182 + rng.uniform(-2, 3), rng.uniform(.9, 2.6), .1)
@@ -76,7 +82,7 @@ print('land', G.min(), G.max(), 'rock pieces', len(P))
 subprocess.check_call('gcc -O3 -march=native -ffast-math -fopenmp -shared -fPIC tools/flow.c -o %s/flow.so -lm' % TMP, shell=True); lib = ctypes.CDLL(TMP + '/flow.so'); fp = np.ctypeslib.ndpointer(np.float32, flags='C')
 lib.run.argtypes = [ctypes.c_int, ctypes.c_float, ctypes.c_float, ctypes.c_int, fp, fp, fp, fp, fp]
 b = np.ascontiguousarray(B, np.float32); seed = b.copy(); seed[1:-1, 1:-1] = b.max(); full = reconstruction(seed, b, method='erosion').astype(np.float32); near = (np.abs(X - rx(Z)) < 46) & (Z < 42) & (Z > -186)
-h = np.where(near & (B - G < .4), np.maximum(0, full - b), 0) + np.where((b < 0) & (Z > 20), -b, 0); h = np.ascontiguousarray(np.where((b < 0) & (Z > 20), -b, h), np.float32)
+h = np.where(near & (B - G < .4), np.maximum(0, full - b), 0) + np.where((b < 0) & (Z > 20), -b, 0); _pool = np.hypot(X - land.POOL[0], Z - land.POOL[1]) < land.POOL[2] + 1.2; h = np.where(_pool, np.maximum(0, land.POOL[4] - b), np.where(m['gully'] < 3, np.where(m['terr'] > .5, h, 0), h)); h = np.ascontiguousarray(np.where((b < 0) & (Z > 20), -b, h), np.float32)
 SRC = (float(rx(np.float32(-247))), -247.); Q = 9.; src = np.exp(-((X - SRC[0]) ** 2 + (Z - SRC[1]) ** 2) / 9); src = np.ascontiguousarray(src / src.sum() * Q / dx ** 2, np.float32); u = np.zeros_like(b); w = np.zeros_like(b)
 # only the river's own corridor needs settling; the sea is already level. Kept in a file, since nothing but the ground changes it
 import hashlib
@@ -101,7 +107,7 @@ still = np.where(np.hypot(u, w) < .04, 0, 1); Image.fromarray(np.stack([v8(u * s
 # ---- cover: travertine, how thick the forest is, how open to the sea wind
 wet = gaussian_filter((h > .03).astype(np.float32), 3); gz, gx = np.gradient(gaussian_filter(G, 1.5), dx); slope = np.hypot(gx, gz); solid = (B - G) > .25; inrock = gaussian_filter(solid.astype(np.float32), 1.5)
 dw = distance_transform_edt(h < .03) * dx; hi = G - np.where(m['d'] > -80, 0, -9)
-wood = ss(3, 11, dw) * ss(1.5, .8, slope) * ss(2.0, 3.0, G) * (.45 + .55 * ss(-.25, .2, fbm(X / 24, Z / 24, 3, 70))) * (1 - m['travertine']); wood = np.maximum(wood, m['side'] * ss(1.9, 1.1, slope) * ss(3, 8, dw) * ss(2, 4, G)); wood *= (m['cliff'] < .5) | (np.abs(X - rx(Z)) > 13)
+wood = ss(3, 11, dw) * ss(1.5, .8, slope) * ss(2.0, 3.0, G) * (.45 + .55 * ss(-.25, .2, fbm(X / 24, Z / 24, 3, 70))) * (1 - m['travertine']); wood = np.maximum(wood, m['side'] * ss(1.9, 1.1, slope) * ss(3, 8, dw) * ss(2, 4, G)); wood *= ss(2.2, 4.5, m['gully']); wood *= (m['cliff'] < .5) | (np.abs(X - rx(Z)) > 13)
 shut = distance_transform_edt(~(solid & (B > 5)) | (G < -30)) * dx; openw = ss(60, 230, Z) * .75 + .25 * ss(30, 80, Z); openw = np.where(G > 3, 0, openw)
 Image.fromarray((np.clip(np.stack([m['travertine'], wood, gaussian_filter(openw.astype(np.float32), 4)], -1), 0, 1) * 255).astype(np.uint8)).save('assets/cover.png', optimize=True)
 
@@ -137,6 +143,9 @@ for _ in range(60000):                                         # undergrowth alo
 for _ in range(52000):                                         # and the floor of the wood itself
     x, z = rng.uniform(-250, 250, 2); j, i = int((z + S / 2) / dx), int((x + S / 2) / dx)
     if wood[j, i] > .25 and inrock[j, i] < .05 and rng.rand() < .30 + .7 * (np.sin(x * .19 + 2 * np.sin(z * .11)) * np.sin(z * .23) > .1): grow(rng.choice([4, 5, 9], p=[.22, .20, .58]), x, G[j, i] - .06, z, rng.uniform(.45, 1.25)); nb += 1
+for _ in range(60000):                                         # ferns crowd the side streams
+    x, z = rng.uniform(-66, 66), rng.uniform(-142, -44); j, i = int((z + S / 2) / dx), int((x + S / 2) / dx); q = m['gully'][j, i]
+    if .5 < q < 6.5 and h[j, i] < .02 and inrock[j, i] < .2 and slope[j, i] < 2.6 and m['terr'][j, i] < .3 and rng.rand() < .5: grow(rng.choice([4, 5, 9], p=[.24, .14, .62]), x, G[j, i] - .08, z, rng.uniform(.4, 1.1))
 gt = len(T)
 for r in P:                                                    # on the rock: wherever a ledge or a crown can hold soil
     if r[0] in ('boulder', 'slab'): continue
@@ -165,5 +174,5 @@ for x, z, yaw, pitch, *up in [[float(v) for v in m.split(',')] for m in re.finda
 print('plants', len(T), 'on rock', rk, 'bushes on the ground', nb)
 q = np.stack([np.round(T[:, 0] * 20), np.round(T[:, 1] * 20), np.round(T[:, 2] * 20), np.round(T[:, 3] * 1000), np.round(T[:, 4] * 1000), T[:, 5]], 1).astype(np.int16) if np.abs(T[:, [0, 2]]).max() * 20 < 32767 else None
 open('src/plants.js', 'w').write('// Where every plant stands, from tools/world.py: x y z in 1/20 m, size and turn in 1/1000, kind\nexport default "' + base64.b64encode(zlib.compress(q.T.tobytes(), 9)).decode() + '";\n')
-json.dump({'size': S, 'n': N, 'far': FAR, 'lo': -30, 'step': .003, 'flo': -50, 'fstep': .01, 'dstep': .0006, 'source': [round(SRC[0], 2), SRC[1]], 'flow': Q, 'fallZ': land.FALL_Z,
+json.dump({'size': S, 'n': N, 'far': FAR, 'lo': -30, 'step': .003, 'flo': -50, 'fstep': .01, 'dstep': .0006, 'source': [round(SRC[0], 2), SRC[1]], 'flow': Q, 'fallZ': land.FALL_Z, 'spring': spring, 'rills': [[p[0][0][0], p[0][0][1]] for p in land.GULLIES[1:]],
            'rocks': [[r[0]] + [round(float(v), 3) for v in r[1:]] for r in P]}, open('assets/world.json', 'w'), separators=(',', ':'))

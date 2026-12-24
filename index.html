@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Water valley</title>
-<meta name="claude:search" content="A realistic 3D water world to explore in the browser. A river drops over a limestone cliff, runs down travertine terraces and reaches a clear lagoon, a sandbar and the open sea among jungle-topped karst towers. The whole valley's water is a live physics simulation: walk, wade, swim and dive in it, or fly over it, dry the river up or flood it, raise the swell, and move the sun from dawn to a starry night.">
+<meta name="claude:search" content="A realistic 3D water world to explore in the browser. A river drops over a limestone cliff, runs down travertine terraces and reaches a clear lagoon, a sandbar and the open sea among jungle-topped karst towers. The whole valley's water is a live physics simulation: walk, wade, swim and dive in it, or fly over it, dry the river up or flood it, raise the swell, bring on rain and watch the river flood, ride a floating log, free a blocked spring, and move the sun from dawn to a starry night.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&display=swap">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
@@ -15,12 +15,14 @@
 <div id="ui" hidden>
   <div id="stick" aria-hidden="true"><div id="knob"></div></div>
   <div id="lift" class="touch"><button id="bUp">Up</button><button id="bDown">Down</button></div>
-  <p id="hint"></p>
+  <button id="act" hidden></button>
+  <p id="hint" aria-live="polite"></p>
   <div id="dock">
     <div role="group" aria-label="How to move"><button id="mWalk" aria-pressed="true">Walk</button><button id="mFly" aria-pressed="false">Fly</button></div>
     <div role="group" aria-label="Go to" id="places"></div>
     <div class="time"><button id="play" aria-pressed="false" aria-label="Let time pass"><svg class="p1" viewBox="0 0 16 16"><path d="M3 1l11 7-11 7z"/></svg><svg class="p2" viewBox="0 0 16 16"><path d="M3 1h4v14H3zM9 1h4v14H9z"/></svg></button><label><input id="time" type="range" min="0" max="24" step=".01" value="9.4" aria-label="Time of day"><output id="clock" for="time">09:24</output></label></div>
     <label>River<input id="river" type="range" min="0" max="45" step=".5" value="9" aria-valuetext="9 cubic metres a second"></label>
+    <label>Rain<input id="rain" type="range" min="0" max="1" step=".02" value="0" aria-valuetext="none"></label>
     <label>Swell<input id="swell" type="range" min="0" max="2.6" step=".05" value="1"></label>
     <div><button id="reset">Start over</button><button id="snd" aria-pressed="false">Sound</button><button id="qual">Quality: Auto</button><button id="hide">Hide</button></div>
   </div>
