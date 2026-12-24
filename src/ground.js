@@ -103,10 +103,11 @@ export function makeGround({ R, draw, U, info, ground, solid, far, water, tex, s
 
   // ---- rock
   const at = (x, z) => { const u = (x + 256) * 2 - .5, v = (z + 256) * 2 - .5, i = Math.max(0, Math.min(n - 2, Math.floor(u))), j = Math.max(0, Math.min(n - 2, Math.floor(v))), a = Math.min(1, Math.max(0, u - i)), b = Math.min(1, Math.max(0, v - j)), g = (I, J) => solid[J * n + I]; return (g(i, j) * (1 - a) + g(i + 1, j) * a) * (1 - b) + (g(i, j + 1) * (1 - a) + g(i + 1, j + 1) * a) * b; };
-  const kinds = {}, spots = info.rocks.map(r => ({ k: r[0], x: r[1], y: r[2], z: r[3], a: r[4], s: r[5], sy: r[6], dam: r[7] }));
-  const rockVS = `in vec4 aA,aB;in vec4 aNA;in float aC;uniform vec4 uQ;vec3 rP,rN;void rock(){vec3 q=position*uQ.w+uQ.xyz;float c=cos(aA.w),s=sin(aA.w);vec3 S=vec3(aB.x,aB.y,aB.x);vec3 v=q*S,m=aNA.xyz/S;v=vec3(v.x*c+v.z*s,v.y,-v.x*s+v.z*c);m=vec3(m.x*c+m.z*s,m.y,-m.x*s+m.z*c);
+  const kinds = {}, spots = info.rocks.map(r => ({ k: r[0], x: r[1], y: r[2], z: r[3], a: r[4], s: r[5], sy: r[6], dam: r[7], tx: r[8] ? .5 + r[8] : 0 }))   // a tilt above 1.5 is no tilt: it says how far to draw the foot of a sea rock down to the bed
+ ;
+  const rockVS = `in vec4 aA,aB;in vec4 aNA;in float aC;uniform vec4 uQ;vec3 rP,rN;void rock(){vec3 q=position*uQ.w+uQ.xyz;float c=cos(aA.w),s=sin(aA.w);vec3 S=vec3(aB.x,aB.y,aB.x);if(aB.z>1.49&&q.y<0.)S.y*=aB.z-.5;vec3 v=q*S,m=aNA.xyz/S;v=vec3(v.x*c+v.z*s,v.y,-v.x*s+v.z*c);m=vec3(m.x*c+m.z*s,m.y,-m.x*s+m.z*c);
    // stones that have rolled are tipped as well as turned
-   if(dot(aB.zw,aB.zw)>1e-6){vec3 q=vec3(aB.z,0,aB.w);float w=sqrt(max(0.,1.-dot(q,q)));v+=2.*cross(q,cross(q,v)+w*v);m+=2.*cross(q,cross(q,m)+w*m);}rP=aA.xyz+v;rN=normalize(m);}`;
+   if(aB.z<1.49&&dot(aB.zw,aB.zw)>1e-6){vec3 q=vec3(aB.z,0,aB.w);float w=sqrt(max(0.,1.-dot(q,q)));v+=2.*cross(q,cross(q,v)+w*v);m+=2.*cross(q,cross(q,m)+w*m);}rP=aA.xyz+v;rN=normalize(m);}`;
   const build = buf => { for (const e of rockList) { const inst = spots.filter(s => s.k === e.k); if (!inst.length) continue; const small = e.k === 'boulder' || e.k === 'slab';
       // the corners a loose piece rolls on: the furthest point of its mesh in each of a few dozen directions
       const hull = () => { const l = e.l[e.l.length - 1], q = new Uint16Array(buf, l.p, l.n * 3), out = new Set(); for (let i = 0; i < 40; i++) { const y = 1 - (i + .5) / 20, a = i * 2.39996, h = Math.sqrt(1 - y * y), d = [Math.cos(a) * h, y, Math.sin(a) * h]; let b = 0, m = -1e9; for (let k = 0; k < l.n; k++) { const v = (q[k * 3] * l.s + l.o[0]) * d[0] + (q[k * 3 + 1] * l.s + l.o[1]) * d[1] + (q[k * 3 + 2] * l.s + l.o[2]) * d[2]; if (v > m) { m = v; b = k; } } out.add(b); } return [...out].map(k => [0, 1, 2].map(i => q[k * 3 + i] * l.s + l.o[i])); };

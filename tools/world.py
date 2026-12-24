@@ -3,7 +3,7 @@
 import re, sys, os, json, pickle, base64, zlib, ctypes, subprocess
 import numpy as np
 from PIL import Image
-from scipy.ndimage import binary_fill_holes, binary_dilation, gaussian_filter, distance_transform_edt, map_coordinates, maximum_filter, grey_closing
+from scipy.ndimage import binary_fill_holes, binary_closing, binary_dilation, gaussian_filter, distance_transform_edt, map_coordinates, maximum_filter, grey_closing
 from skimage.morphology import reconstruction
 from noise import *
 import land, rocks
@@ -62,16 +62,24 @@ def world(p, r): k, x, y, z, a, s, sy = r; c, n = np.cos(a), np.sin(a); return n
 def dust(kind, r, per=9):                                      # points spread over a piece's surface, in world space
     p, n, ao, cv, q = kit[kind][0]; w = world(p, r); a, b, c = w[q[:, 0]], w[q[:, 1]], w[q[:, 2]]; ar = np.linalg.norm(np.cross(b - a, c - a), axis=1) / 2; k = np.maximum(1, np.ceil(ar * per)).astype(int); t = np.repeat(np.arange(len(q)), k)
     u, v = rng.rand(2, len(t)); f = u + v > 1; u[f] = 1 - u[f]; v[f] = 1 - v[f]; return a[t] + (b - a)[t] * u[:, None] + (c - a)[t] * v[:, None], t
+x2, z2 = land.grid(FAR, FN); F, fm = land.ground(x2, z2, False)
+TALL = ('needle', 'stout', 'twin', 'stack', 'arch', 'wall', 'crag')
+def under(x, z):                                               # the ground anywhere, near or far
+    a = map_coordinates(G, [(z + S / 2) / dx - .5, (x + S / 2) / dx - .5], order=1, mode='nearest'); b = map_coordinates(F, [(z + FAR / 2) / 4 - .5, (x + FAR / 2) / 4 - .5], order=1, mode='nearest'); return np.where(np.maximum(np.abs(x), np.abs(z)) < 250, a, b)
+def foot(r):                                                   # how far what lies below the waterline must be drawn down for the rock to stand on the bed
+    if r[0] not in TALL or r[2] > 2: return 1.
+    p = kit[r[0]][0][0]; w = world(p, r); low = p[:, 1] < p[:, 1].min() + .9; return max(1., (r[2] + 1.5 - float(under(w[low, 0], w[low, 2]).min())) / (-float(p[:, 1].min()) * r[6]))
+FOOT = [foot(r) for r in P]
 B = G.copy()
 for r in P:
     k = r[0]
     if abs(r[1]) > 330 or abs(r[3]) > 330: continue
-    w, _ = dust(k, r, 14 if k != 'boulder' else 30); sea = r[2] == 0 and k != 'fall'
-    if sea: w = w[(w[:, 1] > -1.2) & (w[:, 1] < 2.2)]
+    w, _ = dust(k, r, 14 if k != 'boulder' else 30); sea = k in TALL and r[2] < 2 and r[3] > 30
     i = np.floor((w[:, 0] + S / 2) / dx).astype(int); j = np.floor((w[:, 2] + S / 2) / dx).astype(int); o = (i >= 0) & (j >= 0) & (i < N) & (j < N); i, j, y = i[o], j[o], w[o, 1]
     if not len(i): continue
     top = np.full((N, N), -99., np.float32)
-    if sea: f = np.zeros((N, N), bool); f[j, i] = True; f = binary_fill_holes(binary_dilation(f)); top[f] = 40
+    if sea:   # solid where the rock stands in your way at the water or on the sand. An overhang above leaves room beneath, and what spreads out below is a shelf
+        g = np.maximum(G[j, i], -.7); f = np.zeros((N, N), bool); o = (y > g) & (y < g + 1.5); f[j[o], i[o]] = True; f = binary_fill_holes(binary_closing(np.pad(f, 3), iterations=2)[3:-3, 3:-3]); o = y < -.7; np.maximum.at(top, (j[o], i[o]), y[o]); top[f] = 40
     else: np.maximum.at(top, (j, i), y); top = np.where(top < -90, -99, top)
     if not sea: top = np.where(top < -90, grey_closing(top, 3), top)
     B = np.maximum(B, top)
@@ -101,7 +109,6 @@ np.savez(TMP + '/state.npz', G=G, B=B, h=h, u=u, w=w)
 # ---- pictures the page reads
 def rg(a, lo, step, name, blue=None):
     v = np.clip(np.round((a - lo) / step), 0, 65535).astype(np.uint16); Image.fromarray(np.stack([v >> 8, v & 255, np.zeros_like(v) if blue is None else blue], -1).astype(np.uint8)).save('assets/' + name, optimize=True)
-x2, z2 = land.grid(FAR, FN); F, fm = land.ground(x2, z2, False)
 rg(G, -30, .003, 'land.png'); rg(np.clip(B, -30, 166), -30, .003, 'solid.png'); rg(F, -50, .01, 'far.png'); rg(h, 0, .0006, 'water.png', np.clip(np.hypot(u, w) * 30, 0, 255)); v8 = lambda a: np.clip(np.round(a * 15 + 128), 0, 255).astype(np.uint8)
 still = np.where(np.hypot(u, w) < .04, 0, 1); Image.fromarray(np.stack([v8(u * still), v8(w * still), np.zeros((N, N), np.uint8)], -1)).save('assets/stream.png', optimize=True)
 
@@ -177,4 +184,4 @@ print('plants', len(T), 'on rock', rk, 'bushes on the ground', nb)
 q = np.stack([np.round(T[:, 0] * 20), np.round(T[:, 1] * 20), np.round(T[:, 2] * 20), np.round(T[:, 3] * 1000), np.round(T[:, 4] * 1000), T[:, 5]], 1).astype(np.int16) if np.abs(T[:, [0, 2]]).max() * 20 < 32767 else None
 open('src/plants.js', 'w').write('// Where every plant stands, from tools/world.py: x y z in 1/20 m, size and turn in 1/1000, kind\nexport default "' + base64.b64encode(zlib.compress(q.T.tobytes(), 9)).decode() + '";\n')
 json.dump({'size': S, 'n': N, 'far': FAR, 'lo': -30, 'step': .003, 'flo': -50, 'fstep': .01, 'dstep': .0006, 'source': [round(SRC[0], 2), SRC[1]], 'flow': Q, 'fallZ': land.FALL_Z, 'spring': spring, 'rills': [[p[0][0][0], p[0][0][1]] for p in land.GULLIES[1:]],
-           'rocks': [[r[0]] + [round(float(v), 3) for v in r[1:]] for r in P]}, open('assets/world.json', 'w'), separators=(',', ':'))
+           'rocks': [[r[0]] + [round(float(v), 3) for v in r[1:]] + ([0, round(f, 3)] if f > 1 else []) for r, f in zip(P, FOOT)]}, open('assets/world.json', 'w'), separators=(',', ':'))
