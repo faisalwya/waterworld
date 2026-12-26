@@ -9,6 +9,7 @@ Open `index.html` through any web server (for example `python3 -m http.server`).
 | File | What it does |
 |---|---|
 | `src/water.js` | The live water: a shallow-water simulation of the whole 512 m valley, a cell every 50 cm, on the graphics card. Also wind ripples and the light they focus on the bed |
+| `src/geyser.js` | The column of water a geyser throws up |
 | `src/surface.js` | How water looks: refraction, colour with depth, reflections, foam, the great fall, spray, drifting petals |
 | `src/ground.js` | Terrain, sand, travertine and the carved limestone |
 | `src/forest.js` | Eleven kinds of plant, from flowering trees to hanging vines, and grass |
@@ -33,8 +34,8 @@ Water enters at the river's head, and also at the freed spring, the hillside bro
 
 ## Playing
 
-You hold water and weigh what you hold: small is quick and jumps high, large is slow and shoves boulders. What you gather leaves the pool, and what you throw lands in the same simulation (`give` in `src/water.js`), so nothing is lost. `near` in the same file reads back the water around the blob every frame. Hold Z or X to surf: `wave` in `src/blob.js` steers and `uWave` in `src/water.js` drives the water under you at just the speed that carries a hill of it along, so the wave gathers itself from the water it meets and none is made. Over water it feeds you a little; over dry land it is made of what you hold. Water running down a wall can be ridden straight up. The blob's body is a bunch of balls on springs (`sway`). The feel is set by the numbers at the top of `src/blob.js` and in its `sub` function. The meadow beside the terraces is a place to try things out; `tools/land.py` shapes it.
+You hold water and weigh what you hold: small is quick and jumps high, large is slow and shoves boulders. What you gather leaves the pool, and what you throw lands in the same simulation (`give` in `src/water.js`), so nothing is lost. `near` in the same file reads back the water around the blob every frame. Hold Z or X to surf: `wave` in `src/blob.js` steers and `uWave` in `src/water.js` drives the water under you at just the speed that carries a hill of it along, so the wave gathers itself from the water it meets and none is made. Over water it feeds you a little; over dry land it is made of what you hold. Water running down a wall can be ridden straight up. Press R for a geyser (`gush` and `burst` in `src/blob.js`, drawn by `src/geyser.js`): hold it to build one, or press it in the air to slam down and be thrown higher the further you fell. In a pool the water comes out of the pool, on dry land out of you, and all of it falls back into the simulation. The blob's body is a bunch of balls on springs (`sway`). The feel is set by the numbers at the top of `src/blob.js` and in its `sub` function. The meadow beside the terraces is a place to try things out; `tools/land.py` shapes it.
 
 ## Next
 
-Judge how it plays, then more powers (a wave, lifting water, freezing it), then the character's real look.
+Judge how it plays, then more powers (freezing water, parting it), then the character's real look.

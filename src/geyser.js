@@ -1,0 +1,36 @@
+// A column of water thrown straight up. Each slice of it was let go at its own moment and flies like a thrown stone from then on:
+// rising, slowing, fattening as it slows, opening out at the top and coming apart as it falls. The picture is drawn from just that.
+import * as THREE from 'three';
+import { common } from './light.js';
+export const PULL = 18; // the same pull the blob feels, so it rides the top
+export function makeGeyser({ U, over, phone }) {
+  const M = 3, uG = { value: [...Array(M)].map(() => new THREE.Vector4()) }, uK = { value: [...Array(M)].map(() => new THREE.Vector4(0, 0, 9, 0)) }, uW = { value: [...Array(M)].map(() => new THREE.Vector4()) }; let n = 0;
+  const A = phone ? 20 : 36, T = phone ? 30 : 56, p = [], x = []; for (let j = 0; j <= T; j++) for (let i = 0; i <= A; i++) p.push(i / A, j / T, 0); for (let j = 0; j < T; j++) for (let i = 0; i < A; i++) { const a = j * (A + 1) + i; x.push(a, a + 1, a + A + 2, a, a + A + 2, a + A + 1); }
+  const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(x); g.instanceCount = 0;
+  const path = `uniform vec4 uG[${M}],uK[${M}],uW[${M}];uniform float uTime;
+   // uG where it springs from and its age, uK first speed, width, how long it is fed, seed, uW sideways drift
+   vec3 slice(int k,float s,float a,out float R,out float age){vec4 G=uG[k],K=uK[k];age=max(0.,G.w-s);float f=s/K.z,v=K.x*max(.12,1.-.88*f*sqrt(f)),y=v*age-${(PULL / 2).toFixed(1)}*age*age,sp=abs(v-${PULL.toFixed(1)}*age),A=K.x/${PULL.toFixed(1)};
+    float up=age*18./v;R=K.y*(sqrt(v/max(sp,v*.22))*.62+.38+.9*exp(-y*1.3/K.y)*exp(-G.w*2.5))*smoothstep(0.,.07,G.w)*(1.-.55*f);
+    R*=1.+.20*sin(a*3.+s*K.x*1.1+K.w)*sin(a*2.-s*K.x*.7+K.w*2.)+.10*sin(a*7.+s*K.x*2.3-K.w);R+=K.y*1.5*pow(max(0.,up-.45),1.6);
+    return vec3(G.x+uW[k].x*age,G.y+y,G.z+uW[k].y*age)+vec3(cos(a),0,sin(a))*R;}`;
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { ...U, uG, uK, uW }, side: THREE.DoubleSide, transparent: true, depthWrite: false,
+    vertexShader: `precision highp float;precision highp int;${path}out vec3 vP,vN;out vec4 vA;void main(){int k=gl_InstanceID;float a=position.x*6.2831853,S=min(uG[k].w,uK[k].z),s=S*(1.-position.y),R,R1,g,g1;vec3 q=slice(k,s,a,R,g),qa=slice(k,s,a+.12,R1,g1),qs=slice(k,s+.012,a,R1,g1);vP=q;vec3 N=cross(qs-q,qa-q);vN=dot(N,N)>1e-12?normalize(N):vec3(cos(a),0,sin(a));if(dot(vN,vec3(cos(a),.2,sin(a)))<0.)vN=-vN;vA=vec4(a/6.2831853,s*uK[k].x,g*${PULL.toFixed(1)}/(uK[k].x*max(.12,1.-.88*pow(s/uK[k].z,1.5))),q.y-uG[k].y);gl_Position=projectionMatrix*viewMatrix*vec4(q,1);}`,
+    fragmentShader: `${common}uniform sampler2D tCol,tFoam;uniform highp sampler2D tDep;uniform vec2 uRes,uNF;in vec3 vP,vN;in vec4 vA;out vec4 o;float lin(float z){z=z*2.-1.;return 2.*uNF.x*uNF.y/(uNF.y+uNF.x-z*(uNF.y-uNF.x));}
+     void main(){if(vA.w<-.35)discard;vec3 V=normalize(uEye-vP),N=normalize(vN);if(dot(N,V)<0.)N=-N;float nv=dot(N,V);
+      // the water carries its own marks with it, drawn out along the way it flies
+      vec2 q=vec2(vA.x*2.,vA.y*.045);vec3 f=texture(tFoam,q).rgb,f2=texture(tFoam,vec2(vA.x*4.+.3,vA.y*.10)).rgb;float n=f.r*.55+f2.r*.45+(f.b-.5)*.35;
+      float old=vA.z,gone=smoothstep(.45,2.15,old),a=smoothstep(gone*1.05-.12,gone*1.05+.16,n+.12)*smoothstep(0.,.34,nv+.12*n);a*=smoothstep(-.35,.25,vA.w)*smoothstep(0.,.9,vA.y-1.1*f2.r-.9*f.b+.45);
+      float white=sat(.12+1.5*(n-.24)+.35*old+.5*exp(-max(0.,vA.w)*1.1));N=normalize(N+vec3(f2.g-.4,(f.g-.4)*.6,f2.b-.5)*.7);
+      vec2 uv=gl_FragCoord.xy/uRes;vec3 n2=mat3(viewMatrix)*N;vec3 bg=min(texture(tCol,clamp(uv-n2.xy*.05,.002,.998)).rgb,vec3(25));float sh=shadeFar(vP);vec3 E=uSun*.3183*sh+amb(vec3(0,1,0));
+      vec3 L=bg*vec3(.42,.80,.84)+vec3(.035,.30,.34)*E*.55;vec3 r=reflect(-V,N);L=mix(L,skyAt(vec3(r.x,abs(r.y),r.z),2.),.04+.6*pow(1.-sat(dot(N,V)),4.));L+=uSun*sh*pow(sat(dot(r,uL)),90.)*1.3;
+      vec3 W=(uSun*.3183*sh*(.45+.6*sat(dot(N,uL)*.6+.4)+.8*pow(sat(dot(-V,uL)),5.))+amb(N)*1.0)*.90;L=mix(L,W,white);
+      a*=smoothstep(.0,.35,lin(texture(tDep,uv).r)-lin(gl_FragCoord.z));a*=smoothstep(.5,1.6,distance(vP,uEye));if(a<.01)discard;o=vec4(air(L,vP),a*mix(.80,.95,white));}` }));
+  m.frustumCulled = false; m.renderOrder = 5.5; m.visible = false; over.add(m); const live = [];
+  return { mesh: m, live,
+    // x z where, y the water's level there, H how high, R how thick, drift sideways
+    fire(x, y, z, H, R, dx, dz) { const v = Math.sqrt(2 * PULL * H); if (live.length >= M) live.shift(); const o = { x, y, z, v, R, dx, dz, t: 0, feed: 1.05 * v / PULL, seed: (n++ * 2.7) % 6.28 }; live.push(o); return o; },
+    // where the slice let go at s is now, and how fast it goes
+    at(o, s) { const f = s / o.feed, v = o.v * Math.max(.12, 1 - .88 * f * Math.sqrt(f)), age = o.t - s; return [v * age - PULL / 2 * age * age, v - PULL * age, age, v]; },
+    clear() { live.length = 0; m.visible = false; },
+    step(dt) { for (let i = live.length - 1; i >= 0; i--) { const o = live[i]; o.t += dt; if (o.t > 2.2 * o.v / PULL + .2) live.splice(i, 1); } live.forEach((o, i) => { uG.value[i].set(o.x, o.y, o.z, o.t); uK.value[i].set(o.v, o.R, o.feed, o.seed); uW.value[i].set(o.dx, o.dz, 0, 0); }); g.instanceCount = live.length; m.visible = live.length > 0; } };
+}
