@@ -31,16 +31,21 @@ export class Water {
     const vt = () => { const t = new THREE.WebGLRenderTarget(n, n, { count: 3, type: HF, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false }); Object.assign(t.textures[0], { type: F, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); return t; }; this.v = [vt(), vt()];
     const sw = SWELL.map(() => new THREE.Vector4()); this.u = { tS: { value: null }, tB: { value: this.bed }, uDt: { value: this.dt }, uDx: { value: dx }, uN: { value: new THREE.Vector2(n, n) }, uT: { value: 0 }, uSw: { value: sw }, uSwell: { value: 1 }, uSrc: { value: new THREE.Vector4(...info.source, 3, info.flow) },
       uPoke: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uPokeV: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, tF: { value: null }, tV: { value: null }, tEp: { value: null }, uFdt: { value: .016 }, uProbe: { value: [...Array(NP)].map(() => new THREE.Vector2()) }, uSun: { value: 1 },
-      uRill: { value: [0, 1, 2].map(() => new THREE.Vector4()) }, uRain: { value: 0 }, uSilt: { value: 0 }, uGive: { value: [...Array(8)].map(() => new THREE.Vector4()) }, uGiven: { value: 0 }, uAt: { value: new THREE.Vector2() } }; // side springs: x, z, 0, cubic metres a second. Rain 0..1. How muddy the springs run
+      uRill: { value: [0, 1, 2].map(() => new THREE.Vector4()) }, uWave: { value: new THREE.Vector4(0, 0, 0, 1) }, uWaveK: { value: new THREE.Vector4() }, uRain: { value: 0 }, uSilt: { value: 0 }, uGive: { value: [...Array(8)].map(() => new THREE.Vector4()) }, uGiven: { value: 0 }, uAt: { value: new THREE.Vector2() } }; // side springs: x, z, 0, cubic metres a second. Rain 0..1. How muddy the springs run
     // speed: carried along by itself, pushed downhill, held back by the bed. Kept on the edges between cells
-    const vel = log => `${head}${log ? 'flat in vec4 vL,vM;' : ''}out vec4 o;const float g=9.81,M=.042*.042;uniform vec4 uPoke[4],uPokeV[4];
+    const vel = log => `${head}${log ? 'flat in vec4 vL,vM;' : ''}out vec4 o;const float g=9.81,M=.042*.042;uniform vec4 uPoke[4],uPokeV[4],uWave,uWaveK;
      float su(vec2 p,int k,ivec2 c){vec2 i=floor(p),f=p-i;ivec2 q=ivec2(i),m=ivec2(uN)-1;ivec2 a=clamp(q,ivec2(0),m),b=clamp(q+1,ivec2(0),m);
       vec4 v=vec4(texelFetch(tS,a,0)[k],texelFetch(tS,ivec2(b.x,a.y),0)[k],texelFetch(tS,ivec2(a.x,b.y),0)[k],texelFetch(tS,b,0)[k]);return mix(mix(v.x,v.y,f.x),mix(v.z,v.w,f.x),f.y);}
+     float sat01(float x){return clamp(x,0.,1.);}
      bool shut(float hc,float ec,float hr,float er){return (hc<=E&&hr<=E)||(hc<=E&&ec>=er)||(hr<=E&&er>=ec);}
-     void main(){ivec2 c=ivec2(gl_FragCoord.xy);vec4 s=S(0,0),r=S(1,0),d=S(0,1);float V=.24*uDx/uDt,k=uDt/uDx,ec=s.x+B(0,0);vec2 p=vec2(c),q=vec2(0);
-      if(c.x<int(uN.x)-1){float er=r.x+B(1,0);if(!shut(s.x,ec,r.x,er)){float w=.25*(s.z+r.z+S(0,-1).z+S(1,-1).z);float u=su(p-vec2(s.y,w)*k,1,c)-g*k*(er-ec);float D=max(u>0.?s.x:r.x,.02);u/=1.+uDt*g*M*length(vec2(u,w))/pow(D,1.3333);float v=abs(B(1,0)-B(0,0))>.9?2.4:V;q.x=clamp(u,-v,v);}}
-      if(c.y<int(uN.y)-1){float ed=d.x+B(0,1);if(!shut(s.x,ec,d.x,ed)){float u=.25*(s.y+d.y+S(-1,0).y+S(-1,1).y);float w=su(p-vec2(u,s.z)*k,2,c)-g*k*(ed-ec);float D=max(w>0.?s.x:d.x,.02);w/=1.+uDt*g*M*length(vec2(u,w))/pow(D,1.3333);float v=abs(B(0,1)-B(0,0))>.9?2.4:V;q.y=clamp(w,-v,v);}}
+     void main(){ivec2 c=ivec2(gl_FragCoord.xy);vec4 s=S(0,0),r=S(1,0),d=S(0,1);float V=.24*uDx/uDt,k=uDt/uDx,ec=s.x+B(0,0);vec2 p=vec2(c),q=vec2(0),op=vec2(0);
+      if(c.x<int(uN.x)-1){float er=r.x+B(1,0);if(!shut(s.x,ec,r.x,er)){float w=.25*(s.z+r.z+S(0,-1).z+S(1,-1).z);float u=su(p-vec2(s.y,w)*k,1,c)-g*k*(er-ec);float D=max(u>0.?s.x:r.x,.02);u/=1.+uDt*g*M*length(vec2(u,w))/pow(D,1.3333);float v=abs(B(1,0)-B(0,0))>.9?2.4:V;q.x=clamp(u,-v,v);op.x=min(v,V);}}
+      if(c.y<int(uN.y)-1){float ed=d.x+B(0,1);if(!shut(s.x,ec,d.x,ed)){float u=.25*(s.y+d.y+S(-1,0).y+S(-1,1).y);float w=su(p-vec2(u,s.z)*k,2,c)-g*k*(ed-ec);float D=max(w>0.?s.x:d.x,.02);w/=1.+uDt*g*M*length(vec2(u,w))/pow(D,1.3333);float v=abs(B(0,1)-B(0,0))>.9?2.4:V;q.y=clamp(w,-v,v);op.y=min(v,V);}}
       vec2 P=(p+.5)*uDx-uN*uDx*.5;for(int i=0;i<4;i++)if(uPoke[i].z>0.&&s.x>.02){float e=exp(-dot(P-uPoke[i].xy,P-uPoke[i].xy)/(uPoke[i].z*uPoke[i].z));q+=(uPokeV[i].xy-(P-uPoke[i].xy)/uPoke[i].z*uPoke[i].w*4.*(1.-smoothstep(.45,1.5,s.x)))*e*uDt;}
+      // a wave being ridden. Water moving at U a/h under a hump of height a is just what carries that hump along at speed U, so the
+      // hill gathers itself out of the water it meets and no water is made. The flanks lean inwards to keep it together
+      if(uWaveK.w>0.)for(int i=0;i<2;i++)if(op[i]>0.){vec2 e=P+(i==0?vec2(.5,0):vec2(0,.5))*uDx-uWave.xy,n=vec2(-uWave.w,uWave.z);float al=dot(e,uWave.zw)/uWaveK.y,la=dot(e,n)/uWaveK.z;al*=al>0.?1.35:.8;float m=exp(-al*al-la*la);if(m<.02)continue;
+       float a=uWaveK.x*m,D=max(max(s.x,i==0?r.x:d.x),a);vec2 t=(uWave.zw-n*la*.30*(1.-sat01(D/(uWaveK.x*2.2))))*uWaveK.w*a/D;q[i]=mix(q[i],clamp(t[i],-op[i],op[i]),(1.-exp(-uDt*30.))*smoothstep(.02,.3,m));}
       ${log ? `for(int i=0;i<2;i++){vec2 e=P+(i==0?vec2(.5,0):vec2(0,.5))*uDx-vL.xy;float t=clamp(dot(e,vL.zw)/max(1e-4,dot(vL.zw,vL.zw)),-1.,1.);float D=length(e-vL.zw*t);q[i]=mix(q[i],vM[i],smoothstep(vM.z+.42,vM.z*.4,D)*vM.w*min(1.,vM.z*1.6/max(s.x,.05))*(1.-exp(-uDt*16.)));}` : ''}
       o=vec4(s.x,clamp(q,-V,V),0);}`;
     this.velM = quad(vel(false), this.u);
@@ -58,7 +63,7 @@ export class Water {
       if(b<-1.){vec2 m=min(vec2(c),uN-1.-vec2(c));float k=1.-min(min(m.x,uN.y-1.-float(c.y)),64.)/64.;if(k>0.){k*=k;float eta=swell(P).x*smoothstep(1.,6.,-b);h=mix(h,max(0.,eta-b),k*.35);v=mix(v,swellV(P,-b),k*.35);}}
       o=vec4(h,v,0);}`, this.u);
     // everything the picture needs
-    this.viewM = quad(`${head}layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;layout(location=2) out vec4 o2;uniform sampler2D tF,tV,tEp;uniform float uFdt,uSun,uRain,uSilt;uniform vec4 uSrc,uRill[3];
+    this.viewM = quad(`${head}layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;layout(location=2) out vec4 o2;uniform sampler2D tF,tV,tEp;uniform float uFdt,uSun,uRain,uSilt;uniform vec4 uSrc,uRill[3],uWave,uWaveK;
      void main(){ivec2 c=ivec2(gl_FragCoord.xy);vec4 s=S(0,0),l=S(-1,0),r=S(1,0),t=S(0,-1),d=S(0,1);float b=B(0,0),h=s.x,e=b+h;const float W=.004;bool w=h>W;
       vec4 H=vec4(l.x,r.x,t.x,d.x),Z=H+vec4(B(-1,0),B(1,0),B(0,-1),B(0,1));bvec4 k=greaterThan(H,vec4(W));float eta=e,in_=0.;
       if(!w){float a=0.,m=0.;for(int j=-1;j<2;j++)for(int i=-1;i<2;i++){float q=S(i,j).x;if(q>W){a+=q+B(i,j);m+=1.;}}float G=texelFetch(tB,c,0).g;eta=m>0.?min(a/m,b-.01):G-.8;
@@ -67,6 +72,7 @@ export class Water {
       vec4 q=mix(vec4(eta),Z,vec4(k));vec2 g=vec2(q.y-q.x,q.w-q.z)/(2.*uDx);vec2 v=w?.5*vec2(s.y+l.y,s.z+t.z):vec2(0);float sp=length(v),dv=(s.y-l.y+s.z-t.z)/uDx,cu=abs((d.y-t.y)-(r.z-l.z))/(2.*uDx);
       vec4 f=texture(tF,vUv-v*uFdt/(uN*uDx));float st=length(g);
       float make=w?clamp((st-.24)*2.2,0.,1.)*smoothstep(.25,1.6,sp)+clamp(-dv*.55-.30,0.,1.)*smoothstep(.02,.2,h)*smoothstep(.3,1.4,sp)+clamp(sp*.30-.62,0.,.6)+clamp(cu*.20-.42,0.,.5)*smoothstep(.5,1.5,sp):0.;
+      if(w&&uWaveK.w>3.){vec2 e=(vec2(c)+.5)*uDx-uN*uDx*.5-uWave.xy;float al=dot(e,uWave.zw)/uWaveK.y,la=abs(dot(e,vec2(-uWave.w,uWave.z)))/uWaveK.z;float in2=smoothstep(1.5,.7,la)*smoothstep(-9.,-3.,al)*smoothstep(4.,2.5,al);f.x*=exp(-uFdt*3.*in2);make=make*(1.-.95*in2)+(smoothstep(.24,.0,abs(la-.95-.18*max(0.,-al)))*smoothstep(.9,.1,al)*smoothstep(-1.6,-.3,al)*.55+.30*exp(-la*la*9.)*smoothstep(-.4,-.9,al)*smoothstep(-2.4,-1.2,al))*min(1.,uWaveK.w/12.);} // it breaks along its shoulders
       float foam=w?clamp(f.x*exp(-uFdt*(.22+.5*f.x+smoothstep(-2.,-9.,b)*.25))+make*uFdt*3.2,0.,1.):f.x*exp(-uFdt*1.4);float churn=mix(f.w,clamp(make,0.,1.),1.-exp(-uFdt*2.2));
       // under water this holds 1 + mud carried by the current, on land how damp the ground still is
       vec2 P=(vec2(c)+.5)*uDx-uN*uDx*.5;float mud=max(0.,f.y-1.);if(w){float at=exp(-dot(P-uSrc.xy,P-uSrc.xy)/60.);for(int i=1;i<3;i++)at=max(at,step(.01,uRill[i].w)*exp(-dot(P-uRill[i].xy,P-uRill[i].xy)/12.));mud=mix(mud*exp(-uFdt*(b<-.8?.022:.012)),uSilt,at*(1.-exp(-uFdt*4.)));if(b>-.3)mud+=max(0.,uSilt*.85-mud)*(1.-exp(-uFdt*(.015+.09*smoothstep(.1,1.2,sp))));} // and the current scours it off the banks
