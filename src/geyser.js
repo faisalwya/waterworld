@@ -36,21 +36,3 @@ export function makeGeyser({ U, over, phone }) {
     clear() { live.length = 0; m.visible = false; },
     step(dt) { for (let i = live.length - 1; i >= 0; i--) { const o = live[i]; o.t += dt; if (o.t > 2.2 * o.v / PULL + .2) live.splice(i, 1); } live.forEach((o, i) => { uG.value[i].set(o.x, o.y, o.z, o.t); uK.value[i].set(o.v, o.R, o.feed, o.seed); uW.value[i].set(o.dx, o.dz, 0, 0); }); g.instanceCount = live.length; m.visible = live.length > 0; } };
 }
-
-// Sheets of water peeling off both sides of whatever ploughs through it. A line of slices, each let go from the waterline at its own
-// moment and flying by itself after that; the foot of a slice barely lifts and its top is thrown clear
-export function makeSheets({ U, over, phone }) {
-  const N = phone ? 26 : 44, C = phone ? 5 : 8, LIFE = .85, side = [-1, 1].map(o => ({ o, list: [], gap: 0 })), V = N * (C + 1) * 2, p = new Float32Array(V * 3), a = new Float32Array(V * 4), nn = new Float32Array(V * 3), x = [];
-  for (let s = 0; s < 2; s++) for (let i = 0; i < N - 1; i++) for (let j = 0; j < C; j++) { const k = (s * N + i) * (C + 1) + j; x.push(k, k + 1, k + C + 2, k, k + C + 2, k + C + 1); }
-  const g = new THREE.BufferGeometry(), A = (n, d, w) => { const t = new THREE.BufferAttribute(d, w); t.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, t); return t; }, P = A('position', p, 3), Q = A('aA', a, 4), M = A('aN', nn, 3); g.setIndex(x);
-  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { ...U }, side: THREE.DoubleSide, transparent: true, depthWrite: false, vertexShader: `in vec4 aA;in vec3 aN;out vec3 vP,vN;out vec4 vA;void main(){vP=position;vN=aN;vA=aA;gl_Position=projectionMatrix*viewMatrix*vec4(position,1);}`, fragmentShader: thrown.replace('/*edge*/', 'a*=smoothstep(0.,.5,vA.y*.17-.25-.6*n+.35)*1.;a=vA.z>8.?0.:a;') })); m.frustumCulled = false; m.renderOrder = 5.4; m.visible = false; over.add(m); 
-  return { mesh: m,
-    // from: a point on the waterline for each side, out and up: speeds at the top of the sheet, run: velocity it already had
-    feed(dt, on, make) { for (const s of side) { s.gap += dt; if (on) { const e = make(s.o); if (!s.list.length || s.gap > LIFE / (N - 3) || s.list[0].cut) { s.gap = 0; s.list.unshift({ ...e, t: 0, d: (s.list[0]?.d ?? 0) + (s.list[0] ? Math.hypot(e.p[0] - s.list[0].p[0], e.p[2] - s.list[0].p[2]) : 0) }); if (s.list.length > N) s.list.pop(); } else { const l = s.list[0]; l.p = e.p; l.v = e.v; l.up = e.up; l.t = 0; } } else if (s.list[0]) s.list[0].cut = true; } },
-    clear() { for (const s of side) s.list.length = 0; m.visible = false; },
-    step(dt) { let any = false; side.forEach((s, q) => { for (const l of s.list) l.t += dt; while (s.list.length && s.list[s.list.length - 1].t > LIFE) s.list.pop(); any ||= s.list.length > 1;
-        for (let i = 0; i < N; i++) { const l = s.list[Math.min(i, s.list.length - 1)], dead = !l || i >= s.list.length; for (let j = 0; j <= C; j++) { const k = (q * N + i) * (C + 1) + j, c = j / C; if (!l) { p[k * 3 + 1] = -999; a[k * 4 + 2] = 9; continue; } const t = l.t, b = Math.sqrt(c), wob = 1 + .16 * Math.sin(l.d * 1.9 + s.o) + .10 * Math.sin(l.d * 4.3 + c * 3); p[k * 3] = l.p[0] + l.v[0] * t * (.35 + .65 * c) * wob; p[k * 3 + 1] = l.p[1] - .12 + Math.max(-.25, l.up * b * wob * t - 6.5 * t * t) + .10 * c * l.up * .25; p[k * 3 + 2] = l.p[2] + l.v[2] * t * (.35 + .65 * c) * wob; a[k * 4] = l.d * .16; a[k * 4 + 1] = (1 - c) * 6; a[k * 4 + 2] = dead || l.cut ? 9 : .25 + 1.9 * t / LIFE; a[k * 4 + 3] = p[k * 3 + 1] - l.p[1] + .1; } } });
-      m.visible = any; if (!any) return;
-      for (let k = 0; k < V; k++) { const i = Math.floor(k / (C + 1)) % N, j = k % (C + 1), u = i < N - 1 ? k + C + 1 : k, u0 = i ? k - C - 1 : k, w = j < C ? k + 1 : k, w0 = j ? k - 1 : k, d = [0, 1, 2].map(q => p[u * 3 + q] - p[u0 * 3 + q]), e = [0, 1, 2].map(q => p[w * 3 + q] - p[w0 * 3 + q]), X = d[1] * e[2] - d[2] * e[1], Y = d[2] * e[0] - d[0] * e[2], Z = d[0] * e[1] - d[1] * e[0], L = Math.hypot(X, Y, Z) || 1; nn[k * 3] = X / L; nn[k * 3 + 1] = L > 1e-6 ? Y / L : 1; nn[k * 3 + 2] = Z / L; }
-      P.needsUpdate = Q.needsUpdate = M.needsUpdate = true; } };
-}
