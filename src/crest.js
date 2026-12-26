@@ -5,8 +5,8 @@ export const crestU = { uCrA: { value: new THREE.Vector4(0, 0, 0, 1) }, uCrB: { 
 // A: where its middle is and which way it goes. B: height of the edge, how far it reaches back, how wide, how far it has broken.
 // D: how much higher the outer shoulder stands in a turn. C: size, 1 a big one, 2 a giant; distance gone, on, which end is the far one. uCore: the light inside and its tail, w how strong
 export const crestGLSL = `uniform vec4 uCrA,uCrB,uCrC,uCore[7];uniform vec2 uCrD;
-#define CBACK (11.+6.*uCrC.x)
-#define CFRONT (6.+7.*uCrC.x)
+#define CBACK (5.+12.*uCrC.x)
+#define CFRONT (4.+9.*uCrC.x)
 #define CWIDE (uCrB.z*1.7+2.)
 vec2 crestAt(vec2 w){vec2 e=w-uCrA.xy;return vec2(dot(e,uCrA.zw),dot(e,vec2(-uCrA.w,uCrA.z)));}
 `;
