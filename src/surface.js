@@ -22,9 +22,9 @@ export function makeSurface({ U, info, ground, water, solid, tex, scene, phone, 
    vec2 rings(vec2 p){ // where raindrops land, each spreading a ring
     vec2 g=vec2(0);for(int i=0;i<3;i++){float s=1.7+1.3*float(i);vec2 q=p*s+float(i)*7.3,c=floor(q);float n=hash(c+float(i)*17.),t=uTime*(1.3+.3*float(i))+n*9.,k=floor(t),f=t-k;if(hash(c+k*3.1)>uRain*.95)continue;vec2 d=q-c-.28-.44*hash2(c+k);float r=length(d)+1e-4,w=f*.30;g+=d/r*sin((r-w)*46.)*exp(-abs(r-w)*26.)*(1.-f)*(1.-f);}return g;}
    vec3 mirror(vec3 p,vec3 r,float rough){ // what the surface reflects: the picture where it can, the lie of the land where it cannot, the sky beyond
-    vec3 sky=skyAt(r,rough*5.);float t=.35+.02*length(p-uEye),pt=0.;vec2 hit=vec2(-1);float j=ign(gl_FragCoord.xy);
-    for(int i=0;i<${phone ? 14 : 24};i++){vec3 q=p+r*t*(1.+.25*j);vec4 c=uVP*vec4(q,1);if(c.w<=0.)break;vec2 u=c.xy/c.w*.5+.5;if(u.x<0.||u.x>1.||u.y<0.||u.y>1.)break;float z=lin(texture(tDep,u).r);if(z<c.w-.02&&c.w-z<.6+t*.45){ // step back to the edge
-       float a=pt,b=t*(1.+.25*j);for(int k=0;k<4;k++){float m=.5*(a+b);vec4 e=uVP*vec4(p+r*m,1);vec2 v=e.xy/e.w*.5+.5;if(lin(texture(tDep,v).r)<e.w)b=m;else a=m;u=v;}hit=u;break;}pt=t;t*=1.36;}
+    vec3 sky=skyAt(r,rough*5.);float t=.35+.02*length(p-uEye),pt=0.;vec2 hit=vec2(-1);vec4 C0=uVP*vec4(p,1),C1=uVP*vec4(r,0);float j=ign(gl_FragCoord.xy);
+    for(int i=0;i<${phone ? 14 : 17};i++){vec4 c=C0+C1*(t*(1.+.25*j));if(c.w<=0.)break;vec2 u=c.xy/c.w*.5+.5;if(u.x<0.||u.x>1.||u.y<0.||u.y>1.)break;float z=lin(texture(tDep,u).r);if(z<c.w-.02&&c.w-z<.6+t*.45){ // step back to the edge
+       float a=pt,b=t*(1.+.25*j);for(int k=0;k<5;k++){float m=.5*(a+b);vec4 e=C0+C1*m;vec2 v=e.xy/e.w*.5+.5;if(lin(texture(tDep,v).r)<e.w)b=m;else a=m;u=v;}hit=u;break;}pt=t;t*=${phone ? 1.36 : 1.55};}
     if(hit.x>=0.){float e=smoothstep(0.,.08,min(min(hit.x,1.-hit.x),min(hit.y,1.-hit.y)));if(texture(tDep,hit).r<1.)return mix(sky,min(texture(tCol,hit).rgb,vec3(30)),e);}
     float s=4.;for(int i=0;i<7;i++){vec3 q=p+r*s;if(max(abs(q.x),abs(q.z))>254.)break;float h=nearH(q.xz,0)+texture(tCov,NUV(q.xz)).g*8.;if(q.y<h)return mix(vec3(.03,.045,.016)*4.,vec3(.22),.18)*amb(vec3(0,.6,0))+vec3(.02,.03,.009)*uSun*max(0.,uL.y);s*=1.75;}return sky;}
    void main(){vec3 p=vP;float k=inner(p.xz),D=length(p-uEye);vec4 F=vec4(0,1,9,0),W=vec4(0),E=vec4(p.y,9,-9,0);vec4 cov=vec4(0,0,1,0);if(k>0.){F=texture(tF,NUV(p.xz));W=texture(tV,NUV(p.xz));E=surf(p.xz);cov=texture(tCov,NUV(p.xz));}
@@ -49,7 +49,7 @@ export function makeSurface({ U, info, ground, water, solid, tex, scene, phone, 
     float crest=smoothstep(.12,.9,p.y-(k>.5?0.:0.))*step(p.y,3.)*wind;L+=vec3(.02,.22,.19)*uSun*.3183*sh*crest*pow(sat(dot(-V,normalize(uL*vec3(1,.2,1)))*.6+.4),3.)*.9;
     float edge=smoothstep(.006,.09,dep);
     // looking at: mirror and the sun's glitter
-    float rough=clamp(.07+(1.-exp(-D/260.))*.20*(.4+.6*wind)+.05*wind+run*.09+uRain*.07,.06,.38);float fr=.02+.98*pow(1.-nv,5.)*(1.-rough*.9);fr*=edge;vec3 rd=reflect(-V,normalize(mix(Nn,vec3(0,1,0),.72*smoothstep(40.,260.,D))));rd.y=abs(rd.y)+.004;vec3 M=mirror(p+vec3(0,.03,0),normalize(rd),rough);
+    float rough=clamp(.07+(1.-exp(-D/260.))*.20*(.4+.6*wind)+.05*wind+run*.09+uRain*.07,.06,.38);float fr=.02+.98*pow(1.-nv,5.)*(1.-rough*.9);fr*=edge;vec3 rd=reflect(-V,normalize(mix(Nn,vec3(0,1,0),.72*smoothstep(40.,260.,D))));rd.y=abs(rd.y)+.004;rd=normalize(rd);vec3 M=fr>.024+.022*ign(gl_FragCoord.yx)?mirror(p+vec3(0,.03,0),rd,rough):skyAt(rd,rough*5.); // looking steeply down there is next to nothing to see in the mirror
     L=mix(L,M,fr);{vec3 H=normalize(uL+V);float a=max(rough*rough,.006),nh=sat(dot(Nn,H));L+=uSun*sat(dot(Nn,uL))*min(D_GGX(nh,a),160.)*(.02+.98*pow(1.-sat(dot(V,H)),5.))*.25/max(.08,nv)*sh*edge*(1.-smoothstep(.10,.40,uRain));}
     // foam: laces that stretch with the flow, thinning as it ages
     float fall=smoothstep(.75,1.9,E.w)*k*smoothstep(.008,.05,dep);float fo=F.x*k;if(k<1.){float f=-dep;fo=mix(smoothstep(-1.5,-.2,f)*(.35+.4*sin(f*2.+uTime*.8+4.*vn(p.xz*.05)))+smoothstep(.62,.95,a1.x*3.+swell(p.xz).x*1.1)*.4,fo,k);}fo+=smoothstep(.10,.26,a1.x*2.2*wind)*smoothstep(1.,3.,dep)*.10*wind*smoothstep(.5,2.,uSwell)*exp(-D/90.);
