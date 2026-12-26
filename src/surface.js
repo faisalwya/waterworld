@@ -82,10 +82,10 @@ in vec3 vN;in vec4 vC,vD;
     // foam: laces that stretch with the flow, thinning as it ages
     float fall=smoothstep(.75,1.9,E.w)*k*smoothstep(.008,.05,dep);float fo=F.x*k;if(k<1.){float f=-dep;fo=mix(smoothstep(-1.5,-.2,f)*(.35+.4*sin(f*2.+uTime*.8+4.*vn(p.xz*.05)))+smoothstep(.62,.95,a1.x*3.+swell(p.xz).x*1.1)*.4,fo,k);}
 #ifdef WAVE
-    {float t=vC.y,A=smoothstep(.25,1.,vC.z),n=texture(tFoam,p.xz/5.3).b,m=texture(tFoam,vec2(vD.y*.23,vC.y*.05+uCrC.y*.02)).b,rear=smoothstep(-.42,-.95,vD.x+.5*(n-.5)),B=uCrB.w;
-     float tip=vC.w*smoothstep(1.5,2.7,t+1.8*(m-.5))*smoothstep(4.6,3.8,t+.9*(n-.5)),land=vC.w*smoothstep(.55,-.5,vD.x)*smoothstep(6.6,7.3,t+.8*(n-.5))*smoothstep(8.42,7.9,t+.45*(m-.5))*(.45+.8*m)*vD.z,rim=.55*smoothstep(-.35,.1,t+.6*(n-.5))*smoothstep(.9,.2,t)*sqrt(sat(vC.w+.3)),drag=.40*smoothstep(.56,.80,m)*smoothstep(4.2,5.,t)*smoothstep(8.,6.5,t),veil=.45*exp(-max(0.,-t)/1.3)*step(t,0.)*smoothstep(.45,.75,n);
+    {float t=vC.y,A=smoothstep(.25,1.,vC.z),n=texture(tFoam,p.xz/5.3).b,m=texture(tFoam,vec2(vD.y*.23,vC.y*.05+uCrC.y*.02)).b,rear=smoothstep(-.42,-.95,vD.x+.5*(n-.5)),B=uCrB.w;rear*=vC.w;
+     float tip=vC.w*smoothstep(.2,2.4,t+2.2*(m-.5))*smoothstep(4.6,3.8,t+.9*(n-.5)),land=vC.w*smoothstep(-1.,-.4,vD.x)*smoothstep(6.6,7.3,t+.8*(n-.5))*smoothstep(8.42+.5*sat(uCrC.x-1.),7.9+.2*sat(uCrC.x-1.),t+.45*(m-.5))*(.45+.8*m)*vD.z,rim=.55*smoothstep(-.35,.1,t+.6*(n-.5))*smoothstep(.9,.2,t)*sqrt(sat(vC.w+.3)),drag=.40*smoothstep(.56,.80,m)*smoothstep(4.2,5.,t)*smoothstep(8.,6.5,t),veil=.45*exp(-max(0.,-t)/1.3)*step(t,0.)*smoothstep(.45,.75,n);
      // the falling water is torn into threads, clear between them, more so the bigger it is
-     float th=texture(tFoam,vec2(vD.y*.31,t*.045-uCrC.y*.03)).b*.55+texture(tFoam,vec2(vD.y*.83+.3,t*.11-uCrC.y*.05)).b*.45;tip*=mix(1.,.18+1.0*smoothstep(.36,.62,th),.45+.5*sat(uCrC.x-.6));
+     float th=texture(tFoam,vec2(vD.y*.31,t*.045-uCrC.y*.03)).b*.55+texture(tFoam,vec2(vD.y*.83+.3,t*.11-uCrC.y*.05)).b*.45;tip*=.06+1.1*smoothstep(.38,.56,th+.11*(t-1.));
      fo=max(fo*(1.-.7*A*step(0.,t)*step(t,7.)),A*max(max(tip,rim),max(drag,veil)));fo=max(fo,A*land);fo=max(fo,A*max(rear,B)*smoothstep(.0,.25,vC.x)*(.22+.80*smoothstep(.30,.72,n*.55+m*.5)));}
 #endif
     fo+=smoothstep(.10,.26,a1.x*2.2*wind)*smoothstep(1.,3.,dep)*.10*wind*smoothstep(.5,2.,uSwell)*exp(-D/90.);
