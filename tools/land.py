@@ -67,6 +67,20 @@ def gullies(x, z, h):
     return h, near
 
 
+# the outer sea: a bank of reef and sand channels beyond the bar, sand islands on it, and further out a sheltered pool inside a ring of towers
+BANK = (0, 480, 330)                                # x, z, reach
+CAYS = [(82, 322, 30), (-138, 505, 38), (46, 628, 34)]
+HAVEN = (-6, 760, 74)
+
+
+def outer(x, z, sea):
+    r = np.hypot((x - BANK[0]) / 1.12, z - BANK[1]) + 22 * noise(x / 60, z / 60, 90); k = ss(BANK[2], BANK[2] - 120, r) * ss(205, 262, z)
+    bed = -11.5 + 5.5 * fbm(x / 62, z / 62, 3, 91) - 6.0 * ss(.16, .02, np.abs(noise(x / 85 + .3, z / 85, 92))) + 1.2 * np.abs(noise(x / 17, z / 17, 93))
+    sea = mix(sea, bed, k); r = np.hypot(x - HAVEN[0], z - HAVEN[1]) + 6 * noise(x / 30, z / 30, 94); sea = mix(sea, -5.2 + 1.5 * noise(x / 24, z / 24, 95), ss(1.5, .75, r / HAVEN[2]))
+    for cx, cz, R in CAYS: q = np.hypot(x - cx, (z - cz) * 1.25) / R + .20 * noise(x / 19, z / 19, 96); sea = np.maximum(sea, mix(-14, -2.6, ss(1.75, .85, q)) + 5.0 * ss(.95, .15, q))
+    return sea
+
+
 def ground(x, z, detail=True):
     x = np.asarray(x, np.float32); z = np.asarray(z, np.float32)
     m = {}
@@ -83,6 +97,7 @@ def ground(x, z, detail=True):
     sea = sea + bar * np.maximum(0, ridge) * ss(60, 100, d)
     reef = ss(.18, .5, fbm(x / 26, z / 26, 3, 14)) * ss(26, 50, d) * ss(150, 100, d)
     sea = sea + reef * 1.1 * np.abs(noise(x / 3.1, z / 3.1, 15)) + reef * .5
+    sea = outer(x, z, sea)
     # ---- the valley: how high its floor stands at each z
     up = np.clip(44 - z, 0, None)
     terr_top = 31.0

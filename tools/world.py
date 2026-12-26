@@ -9,7 +9,7 @@ from noise import *
 import land, rocks
 
 TMP = sys.argv[1]; S, N, FAR, FN = land.SIZE, land.N, land.FAR, land.FN; dx = S / N
-kp = TMP + '/kit.pkl'; kit = pickle.load(open(kp, 'rb')) if os.path.exists(kp) else rocks.build(); pickle.dump(kit, open(kp, 'wb')); rocks.pack(kit, 'src/rocks.js')
+kp = TMP + '/kit.pkl'; kit = rocks.build(pickle.load(open(kp, 'rb')) if os.path.exists(kp) else {}); pickle.dump(kit, open(kp, 'wb')); rocks.pack(kit, 'src/rocks.js')
 X, Z = land.grid(S, N); G, m = land.ground(X, Z); rx = land.river_x
 # the plug of gravel in the spring's notch. The page needs to know how the ground lies once it is gone
 _tx, _tz = land.GATE[0] - land.POOL[0], land.GATE[1] - land.POOL[1]; _l = np.hypot(_tx, _tz); _tx /= _l; _tz /= _l; _s = (X - land.GATE[0]) * _tx + (Z - land.GATE[1]) * _tz; _q = np.abs((X - land.GATE[0]) * _tz - (Z - land.GATE[1]) * _tx)
@@ -56,25 +56,45 @@ for _ in range(110):
 for _ in range(26): z = rng.uniform(-6, 44); stone(rx(z) + rng.uniform(-6, 6), z, rng.uniform(.35, 1.1), .25)
 for _ in range(80): x = rng.uniform(-170, 180); stone(x, land.coast(np.float32(x)) + rng.uniform(-14, 6), .3 + rng.gamma(1.3, .5))
 P += bs
+# ---- the outer sea: hoops in a winding line to leap and dive through, arches, a field of pillars to weave between, coral heads, caves, a ring of towers
+x2, z2 = land.grid(FAR, FN); F, fm = land.ground(x2, z2, False)
+def under(x, z):                                               # the ground anywhere, near or far
+    x, z = np.atleast_1d(np.asarray(x, np.float64)), np.atleast_1d(np.asarray(z, np.float64))
+    a = map_coordinates(G, [(z + S / 2) / dx - .5, (x + S / 2) / dx - .5], order=1, mode='nearest'); b = map_coordinates(F, [(z + FAR / 2) / 4 - .5, (x + FAR / 2) / 4 - .5], order=1, mode='nearest'); q = np.where(np.maximum(np.abs(x), np.abs(z)) < 250, a, b); return q if len(q) > 1 else q[0]
+own = np.random.RandomState(31); sea = []                      # its own dice, so the valley stays as it was
+TRAIL = [(26, 236), (6, 282), (-24, 322), (-32, 368), (-6, 408), (30, 440), (34, 488), (2, 526), (-34, 562), (-28, 612), (-8, 660)]
+for i, (x, z) in enumerate(TRAIL):
+    a, b = TRAIL[max(0, i - 1)], TRAIL[min(len(TRAIL) - 1, i + 1)]; s = own.uniform(.88, 1.12); sea.append(('ring', x, own.uniform(-.6, .5), z, np.arctan2(b[0] - a[0], b[1] - a[1]), s, s))
+for x, z, a, s in [(118, 402, .5, 1.05), (-86, 588, 1.2, 1.2), (128, 566, -.7, .9), (-128, 300, .2, .8)]: sea.append(('arch', x, 0., z, a, s, s * 1.05))
+for i in range(4):
+    for j in range(4):
+        x, z = -172 + 27 * i + 11 * (j % 2) + own.uniform(-5, 5), 362 + 25 * j + own.uniform(-5, 5); s = own.uniform(.55, 1.15); k = own.choice(['stack', 'stack', 'needle']); s = s * .62 if k == 'needle' else s; sea.append((k, x, 0., z, own.uniform(0, 6.3), s, s * own.uniform(.7, 1.25)))
+for i in range(7): a = i / 7 * 6.283 + .45; q = 96 + 9 * (i % 2); s = own.uniform(.72, 1.05); sea.append((('stout', 'twin', 'stout', 'needle', 'stout', 'arch', 'stout')[i], land.HAVEN[0] + q * np.sin(a), 0., land.HAVEN[1] + q * np.cos(a), a + (0 if i != 5 else .0), s, s * own.uniform(.7, 1.1)))
+for x, z, a in [(66, 470, .4), (-66, 440, 1.3), (-2, 456, -.5), (92, 520, 2.1), (-60, 520, .9), (10, 575, .1)]: s = own.uniform(.95, 1.3); sea.append(('cave', x, float(under(x, z)) - .6, z, a, s, s))
+n = 0
+for _ in range(4000):
+    lag = n < 22; x, z = (own.uniform(-120, 130), own.uniform(82, 244)) if lag else (own.normal(0, 95), own.uniform(262, 690)); g = float(under(x, z)); s = own.uniform(.55, 1.0) if lag else own.uniform(.7, 1.9)
+    if g > -3.2 or 5.2 * s * .8 + g > -.35 or any(np.hypot(x - q[1], z - q[3]) < {'ring': 13, 'arch': 30, 'cave': 25, 'head': 9}.get(q[0], 17) for q in sea) or any(q[0] not in ('boulder', 'slab') and np.hypot(x - q[1], z - q[3]) < 30 * q[5] for q in P): continue
+    sea.append(('head', x, g - .3, z, own.uniform(0, 6.3), s, s * own.uniform(.8, 1.15))); n += 1
+    if n > 110: break
+NEW = len(P); P += sea; print('outer sea', len(sea), 'heads', n)
 
 # ---- what blocks the water and the feet
 def world(p, r): k, x, y, z, a, s, sy = r; c, n = np.cos(a), np.sin(a); return np.stack([x + (p[:, 0] * c + p[:, 2] * n) * s, y + p[:, 1] * sy, z + (-p[:, 0] * n + p[:, 2] * c) * s], 1)
 def dust(kind, r, per=9):                                      # points spread over a piece's surface, in world space
     p, n, ao, cv, q = kit[kind][0]; w = world(p, r); a, b, c = w[q[:, 0]], w[q[:, 1]], w[q[:, 2]]; ar = np.linalg.norm(np.cross(b - a, c - a), axis=1) / 2; k = np.maximum(1, np.ceil(ar * per)).astype(int); t = np.repeat(np.arange(len(q)), k)
     u, v = rng.rand(2, len(t)); f = u + v > 1; u[f] = 1 - u[f]; v[f] = 1 - v[f]; return a[t] + (b - a)[t] * u[:, None] + (c - a)[t] * v[:, None], t
-x2, z2 = land.grid(FAR, FN); F, fm = land.ground(x2, z2, False)
-TALL = ('needle', 'stout', 'twin', 'stack', 'arch', 'wall', 'crag')
-def under(x, z):                                               # the ground anywhere, near or far
-    a = map_coordinates(G, [(z + S / 2) / dx - .5, (x + S / 2) / dx - .5], order=1, mode='nearest'); b = map_coordinates(F, [(z + FAR / 2) / 4 - .5, (x + FAR / 2) / 4 - .5], order=1, mode='nearest'); return np.where(np.maximum(np.abs(x), np.abs(z)) < 250, a, b)
+TALL = ('needle', 'stout', 'twin', 'stack', 'arch', 'wall', 'crag', 'ring'); BED = ('cave', 'head')   # those stand on the sea floor
 def foot(r):                                                   # how far what lies below the waterline must be drawn down for the rock to stand on the bed
     if r[0] not in TALL or r[2] > 2: return 1.
     p = kit[r[0]][0][0]; w = world(p, r); low = p[:, 1] < p[:, 1].min() + .9; return max(1., (r[2] + 1.5 - float(under(w[low, 0], w[low, 2]).min())) / (-float(p[:, 1].min()) * r[6]))
 FOOT = [foot(r) for r in P]
-B = G.copy()
-for r, ft in zip(P, FOOT):
+B = G.copy(); LOW = G.copy()                                   # LOW: only what lies loose, for feet; the big rocks are felt by their true shape
+for _n, (r, ft) in enumerate(zip(P, FOOT)):
     k = r[0]
+    if _n == NEW: _dice = rng.get_state()                       # the valley's own dice are put back afterwards, so its forest does not move
     if abs(r[1]) > 330 or abs(r[3]) > 330: continue
-    w, _ = dust(k, r, 14 if k != 'boulder' else 30); sea = k in TALL and r[2] < 2
+    w, _ = dust(k, r, 14 if k != 'boulder' else 30); sea = k in BED or k in TALL and r[2] < 2
     i = np.floor((w[:, 0] + S / 2) / dx).astype(int); j = np.floor((w[:, 2] + S / 2) / dx).astype(int); o = (i >= 0) & (j >= 0) & (i < N) & (j < N); i, j, y = i[o], j[o], w[o, 1]
     if not len(i): continue
     top = np.full((N, N), -99., np.float32)
@@ -84,7 +104,8 @@ for r, ft in zip(P, FOOT):
     else: np.maximum.at(top, (j, i), y); top = np.where(top < -90, -99, top)
     if not sea: top = np.where(top < -90, grey_closing(top, 3), top)
     B = np.maximum(B, top)
-river = np.abs(X - rx(Z)) < 8.5; B = np.where(river & (Z < land.FALL_Z + 9) & (B > 60.35), np.minimum(B, np.maximum(G, 60.35)), B)
+    if k in ('boulder', 'slab'): LOW = np.maximum(LOW, top)
+rng.set_state(_dice); river = np.abs(X - rx(Z)) < 8.5; B = np.where(river & (Z < land.FALL_Z + 9) & (B > 60.35), np.minimum(B, np.maximum(G, 60.35)), B)
 print('land', G.min(), G.max(), 'rock pieces', len(P))
 
 # ---- let the water settle
@@ -95,9 +116,9 @@ h = np.where(near & (B - G < .4), np.maximum(0, full - b), 0) + np.where((b < 0)
 SRC = (float(rx(np.float32(-247))), -247.); Q = 9.; src = np.exp(-((X - SRC[0]) ** 2 + (Z - SRC[1]) ** 2) / 9); src = np.ascontiguousarray(src / src.sum() * Q / dx ** 2, np.float32); u = np.zeros_like(b); w = np.zeros_like(b)
 # only the river's own corridor needs settling; the sea is already level. Kept in a file, since nothing but the ground changes it
 import hashlib
-key = hashlib.md5(h.tobytes() + b.tobytes() + src.tobytes() + open('tools/flow.c', 'rb').read()).hexdigest()[:10]; mins = float(os.environ.get('MIN', 6)); cf = '%s/flow-%s-%g.npz' % (TMP, key, mins)
 i0, j0, n = 200, 0, 640                                         # a square of cells round the river, from the source to the lagoon
-if os.path.exists(cf): c = np.load(cf); h, u, w = c['h'], c['u'], c['w']
+_c = lambda A: np.ascontiguousarray(A[j0:j0 + n, i0:i0 + n]).tobytes(); key = hashlib.md5(_c(h) + _c(np.where(b < -1, -.99, b).astype(np.float32)) + _c(src) + open('tools/flow.c', 'rb').read()).hexdigest()[:10]; mins = float(os.environ.get('MIN', 6)); cf = '%s/flow-%s-%g.npz' % (TMP, key, mins); sea0 = h.copy()
+if os.path.exists(cf): c = np.load(cf); q = np.zeros_like(b, bool); q[j0:j0 + n, i0:i0 + n] = b[j0:j0 + n, i0:i0 + n] >= -.9; h = np.where(q, c['h'], sea0).astype(np.float32); u = np.where(q, c['u'], 0).astype(np.float32); w = np.where(q, c['w'], 0).astype(np.float32)
 else:
     cut = lambda A: np.ascontiguousarray(A[j0:j0 + n, i0:i0 + n], np.float32); bc, sc, hc, uc, wc = map(cut, (b, src, h, u, w)); bc = bc.copy(); bc[bc < -1] = -.99   # no sea edge inside the cut
     hc = np.where(bc <= -.99, .99, hc).astype(np.float32)
@@ -110,7 +131,7 @@ np.savez(TMP + '/state.npz', G=G, B=B, h=h, u=u, w=w)
 # ---- pictures the page reads
 def rg(a, lo, step, name, blue=None):
     v = np.clip(np.round((a - lo) / step), 0, 65535).astype(np.uint16); Image.fromarray(np.stack([v >> 8, v & 255, np.zeros_like(v) if blue is None else blue], -1).astype(np.uint8)).save('assets/' + name, optimize=True)
-rg(G, -30, .003, 'land.png'); rg(np.clip(B, -30, 166), -30, .003, 'solid.png'); rg(F, -50, .01, 'far.png'); rg(h, 0, .0006, 'water.png', np.clip(np.hypot(u, w) * 30, 0, 255)); v8 = lambda a: np.clip(np.round(a * 15 + 128), 0, 255).astype(np.uint8)
+rg(G, -30, .003, 'land.png', np.where(B > np.maximum(G, LOW) + .02, np.clip(np.round((np.maximum(G, LOW) - G) / .02), 0, 254), 255)); rg(np.clip(B, -30, 166), -30, .003, 'solid.png'); rg(F, -50, .01, 'far.png'); rg(h, 0, .0006, 'water.png', np.clip(np.hypot(u, w) * 30, 0, 255)); v8 = lambda a: np.clip(np.round(a * 15 + 128), 0, 255).astype(np.uint8)
 still = np.where(np.hypot(u, w) < .04, 0, 1); Image.fromarray(np.stack([v8(u * still), v8(w * still), np.zeros((N, N), np.uint8)], -1)).save('assets/stream.png', optimize=True)
 
 # ---- cover: travertine, how thick the forest is, how open to the sea wind
@@ -156,8 +177,9 @@ for _ in range(60000):                                         # ferns crowd the
     x, z = rng.uniform(-66, 66), rng.uniform(-142, -44); j, i = int((z + S / 2) / dx), int((x + S / 2) / dx); q = m['gully'][j, i]
     if .5 < q < 6.5 and h[j, i] < .02 and inrock[j, i] < .2 and slope[j, i] < 2.6 and m['terr'][j, i] < .3 and rng.rand() < .5: grow(rng.choice([4, 5, 9], p=[.24, .14, .62]), x, G[j, i] - .08, z, rng.uniform(.4, 1.1))
 gt = len(T)
-for r in P:                                                    # on the rock: wherever a ledge or a crown can hold soil
-    if r[0] in ('boulder', 'slab'): continue
+for _n, r in enumerate(P):                                     # on the rock: wherever a ledge or a crown can hold soil
+    if _n == NEW: _dice = rng.get_state()
+    if r[0] in ('boulder', 'slab', 'cave', 'head'): continue
     p, n, ao, cv, q = kit[r[0]][0]; w, t = dust(r[0], r, .5 if r[5] < 1.5 else .22); ny = n[q].mean(1)[t][:, 1]; up = r[2] + 4; far = np.hypot(r[1], r[3]) > 380; hold = ss(.42, .8, ny) * (w[:, 1] > max(3.5, up)); hold += .05 * (ny > -.05) * (w[:, 1] > up + 4) * ao[q].mean(1)[t]
     if abs(r[1]) < 250 and abs(r[3]) < 250 and r[0] == 'fall': hold *= np.abs(w[:, 0] - rx(w[:, 2])) > 10.5
     k = rng.rand(len(w)) < hold * (.26 if far else .5)
@@ -169,12 +191,16 @@ for r in P:                                                    # on the rock: wh
             v = min(2.1, .45 + rng.gamma(2.2, .27)) * (r[5] ** .5 if far else 1)
             if y - 4.45 * v > 1.5 + (0 if far else max(0, at(G, x, z))): grow(10, x, y - 4.4 * v, z, v, np.arctan2(nx, nz) % 6.2832)
         elif nn > .2 and rng.rand() < (.5 if far else .75): grow(rng.choice([5, 9, 4], p=[.62, .22, .16]), x, y - .25, z, rng.uniform(.5, 1.5) * (r[5] if far else 1))
-rk = len(T) - gt; occ.clear()
+rng.set_state(_dice); rk = len(T) - gt; occ.clear()
 for _ in range(90000):                                         # the hills around, thinning with distance
     a = rng.uniform(0, 6.283); d = 215 + 1050 * rng.rand() ** 1.5; x, z = np.cos(a) * d, np.sin(a) * d
     if max(abs(x), abs(z)) < 256: continue
     i, j = int((x + FAR / 2) / 4), int((z + FAR / 2) / 4); g = F[j, i]
     if g > 3 and room(x, z, 6 + d / 130): grow(tree(HILL), x, float(map_coordinates(F, [[(z + FAR / 2) / 4 - .5], [(x + FAR / 2) / 4 - .5]], order=1)[0]) - .6, z, rng.uniform(.85, 1.35) * (1 + d / 2600))
+for cx, cz, R in land.CAYS:                                    # palms and shrubs on the sand islands
+    for _ in range(46):
+        a, q = own.uniform(0, 6.283), R * .62 * own.rand() ** .5; x, z = cx + np.cos(a) * q, cz + np.sin(a) * q; g = float(under(x, z))
+        if g > 1.0: grow(own.choice([3, 5, 4], p=[.45, .35, .2]), x, g - .12, z, own.uniform(.6, 1.15), own.uniform(0, 6.28))
 # keep the lookouts of src/main.js open: nothing tall at the eye or in the first stretch of its view
 T = np.array(T, np.float32)
 for x, z, yaw, pitch, *up in [[float(v) for v in m.split(',')] for m in re.findall(r'\[([^\]]*)\]', re.search(r'PLACES = \{(.*?)\}', open('src/main.js').read(), re.S)[1])]:

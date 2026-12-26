@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { common, quad } from './light.js';
 import { landGLSL, stuffGLSL, patches } from './ground.js';
-import { swellGLSL } from './water.js';
+import { swellGLSL, humpGLSL } from './water.js';
+import { makeWake, wakeGLSL } from './wake.js';
 import { crestGLSL, crestU, makeCrest } from './crest.js';
 
 // falling water and spray thin out where they would hide what you are following
@@ -13,12 +14,13 @@ float lin(float d){return uNF.x*uNF.y/(uNF.y-d*(uNF.y-uNF.x));}
 vec3 worldAt(vec2 u,float d){vec4 q=uInv*vec4(vec3(u,d)*2.-1.,1);return q.xyz/q.w;}`;
 
 export function makeSurface({ U, info, ground, water, solid, tex, scene, phone, R, draw }) {
-  Object.assign(U, crestU, { uSw: water.u.uSw, uSwell: water.u.uSwell, tA: { value: water.tiles[0].rt.texture }, tC: { value: water.tiles[1].rt.texture }, tFoam: { value: tex.foam }, tCol: { value: null }, tDep: { value: null }, uVP: { value: new THREE.Matrix4() }, uInv: { value: new THREE.Matrix4() }, uRes: { value: new THREE.Vector2() }, uNF: { value: new THREE.Vector2() }, uFlow: { value: 1 }, uWind: { value: 1 }, uUnder: { value: 0 } });
+  const wake = makeWake({ U, water, draw, R, phone });
+  Object.assign(U, crestU, { uWave: water.u.uWave, uWaveK: water.u.uWaveK, uSw: water.u.uSw, uSwell: water.u.uSwell, tA: { value: water.tiles[0].rt.texture }, tC: { value: water.tiles[1].rt.texture }, tFoam: { value: tex.foam }, tCol: { value: null }, tDep: { value: null }, uVP: { value: new THREE.Matrix4() }, uInv: { value: new THREE.Matrix4() }, uRes: { value: new THREE.Vector2() }, uNF: { value: new THREE.Vector2() }, uFlow: { value: 1 }, uWind: { value: 1 }, uUnder: { value: 0 } });
   const N = info.n, at = (x, z) => solid[Math.min(N - 1, Math.max(0, Math.floor((z + 256) * 2))) * N + Math.min(N - 1, Math.max(0, Math.floor((x + 256) * 2)))];
-  const g = patches(phone), mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: U, side: THREE.DoubleSide, vertexShader: `${ground.landVS}${swellGLSL}uniform sampler2D tA,tC;uniform float uWind;out float vK;
-   void main(){vec2 w=place();float k=inner(w),D=distance(w,uEye.xz);float y=0.,o=1.,dep=9.;if(k<1.){float f=farH(w);float s=smoothstep(-.3,-7.,f);y=swell(w).x*s;o=s;dep=-f;}if(k>0.){vec4 e=surf(w);y=mix(y,e.x+.26*smoothstep(.8,2.2,e.w)*smoothstep(.012,.06,e.y)*smoothstep(12.,7.,e.w),k);o=mix(o,textureLod(tCov,NUV(w),0.).b*smoothstep(.15,1.6,e.y),k);}
+  const g = patches(phone), mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: U, side: THREE.DoubleSide, vertexShader: `${ground.landVS}${swellGLSL}${humpGLSL}${wakeGLSL}uniform sampler2D tA,tC;uniform float uWind;out float vK;
+   void main(){vec2 w=place();float k=inner(w),D=distance(w,uEye.xz);float y=0.,o=1.,dep=9.;if(k<1.){float f=farH(w);float s=smoothstep(-.3,-7.,f);y=swell(w).x*s+hump(w)+wake(w).x*s;o=s;dep=-f;}if(k>0.){vec4 e=surf(w);y=mix(y,e.x+.26*smoothstep(.8,2.2,e.w)*smoothstep(.012,.06,e.y)*smoothstep(12.,7.,e.w),k);o=mix(o,textureLod(tCov,NUV(w),0.).b*smoothstep(.15,1.6,e.y),k);}
     y+=(textureLod(tA,w/67.,D/90.).x*2.2*exp(-D/500.)+textureLod(tC,w/11.3,D/14.).x*exp(-D/40.)*.8)*o*uWind;vK=o;vP=vec3(w.x,y,w.y);gl_Position=projectionMatrix*viewMatrix*vec4(vP,1);}`,
-    fragmentShader: `${common}${landGLSL}${stuffGLSL}${swellGLSL}${sceneGLSL}${crestGLSL}uniform sampler2D tA,tC,tFoam;uniform float uWind,uUnder;in vec3 vP;in float vK;out vec4 o;
+    fragmentShader: `${common}${landGLSL}${stuffGLSL}${swellGLSL}${humpGLSL}${wakeGLSL}${sceneGLSL}${crestGLSL}uniform sampler2D tA,tC,tFoam;uniform float uWind;in vec3 vP;in float vK;out vec4 o;
 #ifdef WAVE
 in vec3 vN;in vec4 vC,vD;
 #endif
@@ -43,7 +45,7 @@ in vec3 vN;in vec4 vC,vD;
 #endif
     }vec2 v=W.zw;float sp=length(v),wind=mix(1.,cov.b,k)*uWind;
     // slope: the simulated surface, the wind's ripples, and wrinkles dragged along by the current
-    vec2 s=mix(swell(p.xz).yz*smoothstep(-.3,-7.,-dep),clamp(W.xy,-1.6,1.6),k);float far=exp(-D/900.);
+    vec4 wk=vec4(0);vec2 s=clamp(W.xy,-1.6,1.6);if(k<1.){vec2 g=swell(p.xz).yz*smoothstep(-.3,-7.,-dep);if(D<90.){const vec2 e=vec2(.45,0);wk=wake(p.xz);g+=vec2(wake(p.xz+e).x-wake(p.xz-e).x+hump(p.xz+e)-hump(p.xz-e),wake(p.xz+e.yx).x-wake(p.xz-e.yx).x+hump(p.xz+e.yx)-hump(p.xz-e.yx))/.9;}s=mix(g,s,k);}float far=exp(-D/900.);
     vec3 a1=texture(tA,p.xz/67.).xyz,c1=texture(tC,p.xz/11.3).xyz,c2=texture(tC,vec2(p.z,-p.x)/4.1+.37).xyz;s+=(a1.yz*2.2*far+c1.yz*.95+vec2(-c2.z,c2.y)*.35)*(.10+.90*wind)*smoothstep(.02,.5,dep);
     float ph=fract(uTime*.55),q0=ph,q1=fract(ph+.5),mixw=abs(1.-2.*ph);vec2 u0=p.xz-v*(q0-.5)*1.8,u1=p.xz-v*(q1-.5)*1.8;float run=sat(sp*.65)*smoothstep(.01,.08,dep);
     if(run>.01&&D<220.){vec2 r0=texture(tC,u0/3.4).yz+.6*texture(tC,u0/1.17+.5).yz,r1=texture(tC,u1/3.4+.31).yz+.6*texture(tC,u1/1.17+.7).yz;s+=mix(r0,r1,mixw)*run*1.15*exp(-D/120.);}
@@ -60,7 +62,7 @@ in vec3 vN;in vec4 vC,vD;
     // looking in: bend the view, then let the water take its share of the light on the way
     float thick=max(0.,z0-zs);vec2 off=-Nn.xz*mat2(uVP[0][0],uVP[2][0],uVP[0][1],uVP[2][1])*.0;vec3 bn=mat3(viewMatrix)*vec3(Nn.x,0,Nn.z);off=bn.xy*sat(thick*.6)*.085*vec2(uRes.y/uRes.x,1.)/(1.+D*.04);
     vec2 ur=clamp(uv+off,vec2(.001),vec2(.999));float dr=texture(tDep,ur).r;if(lin(dr)<zs){ur=uv;dr=texture(tDep,uv).r;}vec3 bed=texture(tCol,ur).rgb;vec3 q=worldAt(ur,dr);float path=dr>=1.?80.:min(distance(q,p),80.);if(D>400.)path=max(path,dep/max(.05,V.y));
-    float milk=cov.r*k,mud=sat(F.y-1.)*k;vec3 sig=mix(SIG,vec3(.40,.085,.075),milk);sig=mix(sig,vec3(1.3,1.75,2.8),mud*(.35+.65*mud));vec3 T=exp(-sig*path);float sh=k>0.?shade(p+vec3(0,.05,0),vec3(0,1,0),ign(gl_FragCoord.xy)):1.;
+    float milk=cov.r*k,mud=sat(F.y-1.)*k;vec3 sig=mix(SIG,vec3(.40,.085,.075),milk);sig=mix(sig,vec3(1.3,1.75,2.8),mud*(.35+.65*mud));vec3 T=exp(-sig*path);float sh=shade(p+vec3(0,.05,0),vec3(0,1,0),ign(gl_FragCoord.xy));
     vec3 E0=uSun*.3183*max(.12,uL.y)*sh+amb(vec3(0,1,0));vec3 body=mix(vec3(.0035,.050,.066),vec3(.030,.165,.170),max(milk*.9,smoothstep(12.,1.5,dep)*.55))*1.25;body=mix(body,vec3(.150,.112,.062),mud*.92);float deep=1.-exp(-path*mix(.16,.42,milk));vec3 L=bed*T+body*E0*deep*(1.-T*.6);
     float crest=smoothstep(.12,.9,p.y-(k>.5?0.:0.))*step(p.y,3.)*wind;L+=vec3(.02,.22,.19)*uSun*.3183*sh*crest*pow(sat(dot(-V,normalize(uL*vec3(1,.2,1)))*.6+.4),3.)*.9;
     float edge=smoothstep(.006,.09,dep);
@@ -80,7 +82,7 @@ in vec3 vN;in vec4 vC,vD;
     float rough=clamp(.07+(1.-exp(-D/260.))*.20*(.4+.6*wind)+.05*wind+run*.09+uRain*.07,.06,.38);float fr=.02+.98*pow(1.-nv,5.)*(1.-rough*.9);fr*=edge;vec3 rd=reflect(-V,normalize(mix(Nn,vec3(0,1,0),.72*smoothstep(40.,260.,D))));rd.y=abs(rd.y)+.004;rd=normalize(rd);vec3 M=SKYONLY fr<=.024+.022*ign(gl_FragCoord.yx)?skyAt(rd,rough*5.):mirror(p+vec3(0,.03,0),rd,rough); // looking steeply down there is next to nothing to see in the mirror
     L=mix(L,M,fr);{vec3 H=normalize(uL+V);float a=max(rough*rough,.006),nh=sat(dot(Nn,H));L+=uSun*sat(dot(Nn,uL))*min(D_GGX(nh,a),160.)*(.02+.98*pow(1.-sat(dot(V,H)),5.))*.25/max(.08,nv)*sh*edge*(1.-smoothstep(.10,.40,uRain));}
     // foam: laces that stretch with the flow, thinning as it ages
-    float fall=smoothstep(.75,1.9,E.w)*k*smoothstep(.008,.05,dep);float fo=F.x*k;if(k<1.){float f=-dep;fo=mix(smoothstep(-1.5,-.2,f)*(.35+.4*sin(f*2.+uTime*.8+4.*vn(p.xz*.05)))+smoothstep(.62,.95,a1.x*3.+swell(p.xz).x*1.1)*.4,fo,k);}
+    float fall=smoothstep(.75,1.9,E.w)*k*smoothstep(.008,.05,dep);float fo=F.x*k;if(k<1.){float f=-dep;fo=mix(wk.z*.85+(D<160.?smoothstep(1.3,.05,thick+.5*(vn(p.xz*1.3+uTime*.25)-.5)+.35*sin(uTime*1.1+vn(p.xz*.4)*7.))*.75*exp(-D/90.)*smoothstep(.4,1.5,dep):0.)+smoothstep(-1.5,-.2,f)*(.35+.4*sin(f*2.+uTime*.8+4.*vn(p.xz*.05)))+smoothstep(.70,1.25,a1.x*3.+swell(p.xz).x*1.1)*.26,fo,k);}
 #ifdef WAVE
     {float t=vC.y,A=smoothstep(.25,1.,vC.z),n=texture(tFoam,p.xz/5.3).b,m=texture(tFoam,vec2(vD.y*.23,vC.y*.05+uCrC.y*.02)).b,rear=smoothstep(-.42,-.95,vD.x+.5*(n-.5)),B=uCrB.w;rear*=vC.w;
      float tip=vC.w*smoothstep(.2,2.4,t+2.2*(m-.5))*smoothstep(4.6,3.8,t+.9*(n-.5)),land=vC.w*smoothstep(-1.,-.4,vD.x)*smoothstep(6.6,7.3,t+.8*(n-.5))*smoothstep(8.42+.5*sat(uCrC.x-1.),7.9+.2*sat(uCrC.x-1.),t+.45*(m-.5))*(.45+.8*m)*vD.z,rim=.55*smoothstep(-.35,.1,t+.6*(n-.5))*smoothstep(.9,.2,t)*sqrt(sat(vC.w+.3)),drag=.40*smoothstep(.56,.80,m)*smoothstep(4.2,5.,t)*smoothstep(8.,6.5,t),veil=.45*exp(-max(0.,-t)/1.3)*step(t,0.)*smoothstep(.45,.75,n);
@@ -103,7 +105,7 @@ in vec3 vN;in vec4 vC,vD;
     L=air(L,p);vec3 raw=texture(tCol,uv).rgb;o=vec4(mix(raw,L,smoothstep(.006,.035,dep+(1.-k))),1);}` });
   const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = 1; scene.add(mesh);
 
-  const crest = makeCrest({ surface: { mat }, swellGLSL, common, landGLSL, over: scene, U, phone });
+  const crest = makeCrest({ surface: { mat }, swellGLSL, humpGLSL, common, landGLSL, over: scene, U, phone });
 
   // ---- the great fall. Its lip is read from the rock, its strength from the water arriving there
   const cx = -8, lip = []; for (let x = cx - 11; x <= cx + 15; x += .4) { let z = -202; while (z < -170 && at(x, z) > 56.5) z += .25; const y = at(x, z - 1); if (z < -171 && z > -201) lip.push([x, y, z - .3]); }
@@ -147,5 +149,5 @@ in vec3 vN;in vec4 vC,vD;
 
   // far land never carries water, so those squares are left out
   const reach = (X, Z, s) => { const r = ground.range(X, Z, s); return [Math.min(r[0], 0), Math.max(Math.min(r[1], 70), 3)]; }, dry = (X, Z, s) => (X >= 256 || Z >= 256 || X + s <= -256 || Z + s <= -256) && ground.range(X, Z, s)[0] > 1;
-  return { lip, pool, spots, mesh, crest, aim(eye, fr) { g.pick(eye, fr, reach, dry); }, petals(dt) { pu.tP.value = pet[0].texture; pu.uDt.value = Math.min(dt, .05); draw(move, pet[1]); pet.reverse(); pu.tP.value = pet[0].texture; pu.uFirst.value = 0; } };
+  return { lip, pool, spots, mesh, crest, aim(eye, fr) { g.pick(eye, fr, reach, dry); }, wake, petals(dt) { pu.tP.value = pet[0].texture; pu.uDt.value = Math.min(dt, .05); draw(move, pet[1]); pet.reverse(); pu.tP.value = pet[0].texture; pu.uFirst.value = 0; } };
 }

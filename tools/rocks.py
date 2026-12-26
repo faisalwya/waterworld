@@ -57,6 +57,28 @@ def arch(seed, vox=.8):
     return np.minimum(f + n + NOTCH(y, .8), hole * 9 + n * .45), o, vox
 
 
+def ring(seed, vox=.42):
+    """A hoop of rock standing in the sea, on one leg: to leap through, or dive under the waterline and still go through."""
+    (x, y, z), o = box((-13, 13), (-8, 16), (-6, 6), vox); n = rough(x.shape, vox, seed, .27); th = np.arctan2(y - 3.4, x)
+    f = 2.15 + .55 * np.sin(th * 2 + 1) * .6 - np.sqrt((np.hypot(x, y - 3.4) - 7.9) ** 2 + (z * .95) ** 2)
+    leg = 4.6 + 1.6 * ss(-4, -8, y) - np.hypot(x * .8, z); leg = np.minimum(leg, (-3.4 - y) * .9)
+    return np.maximum(f, leg) + n, o, vox
+
+
+def cave(seed, vox=.6):
+    """A mound on the sea floor with a winding way through it and a hole in its roof."""
+    (x, y, z), o = box((-27, 27), (-4, 16), (-17, 17), vox); n = rough(x.shape, vox, seed, .5)
+    f = (1 - np.sqrt((x / 22) ** 2 + (np.maximum(y, 0) / 11.5) ** 2 + (z / 13) ** 2)) * 11 + n; way = 4.4 * np.sin(x / 8.5)
+    tube = np.hypot(z - way, (y - 3.9 - .8 * np.sin(x / 6)) * 1.05) - 3.5; roof = np.where(y > 4, np.hypot(x - 2, z - way) - 2.7, 9)
+    return np.minimum(f, np.minimum(tube, roof) * 1.1 + n * .18), o, vox
+
+
+def head(seed, vox=.2):
+    """A coral head: a lumpy crown on a narrower foot."""
+    (x, y, z), o = box((-4.6, 4.6), (-1.4, 6.6), (-4.6, 4.6), vox); n = .55 * vol(x.shape, vox, (2.1, 1.9, 2.1), seed) + .24 * vol(x.shape, vox, (.8, .8, .8), seed + 1)
+    R = 1.7 + 1.5 * ss(.8, 3.0, y); return np.minimum(R - np.hypot(x, z * 1.1), (1 - np.sqrt((x / 3.6) ** 2 + (z / 3.3) ** 2 + (np.maximum(y - 2.4, 0) / 2.9) ** 2)) * 3) + n, o, vox
+
+
 def wall(L, D, H, seed, vox=1.0):
     (x, y, z), o = box((-L / 2 - 8, L / 2 + 8), (-10, H + 10), (-D - 4, D + 6), vox); n = rough(x.shape, vox, seed, 1.15)
     top = H * (.82 + .18 * vol((x.shape[0], 3, 3), vox, (17, 9, 9), seed + 9)[:, 1:2, 1:2]); q = np.maximum(np.abs(x) - L / 2 + 9, 0)
@@ -109,12 +131,12 @@ def mesh(f, o, vox, targets):
 
 KINDS = {
     'needle': lambda: tower(12, 58, 100), 'stout': lambda: tower(21, 47, 110, .9), 'twin': lambda: twin(120), 'stack': lambda: tower(6.5, 21, 130, .5, k=.62),
-    'arch': lambda: arch(140), 'wall': lambda: wall(78, 15, 52, 150), 'crag': lambda: wall(48, 13, 34, 160, .85), 'fall': fall, 'boulder': lambda: boulder(170), 'slab': lambda: boulder(180)}
-TRIS = {'fall': (26000, 9000, 2500), 'boulder': (1500, 400, 100), 'slab': (1300, 360, 90), 'wall': (17000, 4500, 900), 'stack': (9000, 2200, 500)}
+    'arch': lambda: arch(140), 'wall': lambda: wall(78, 15, 52, 150), 'crag': lambda: wall(48, 13, 34, 160, .85), 'ring': lambda: ring(190), 'cave': lambda: cave(200), 'head': lambda: head(210), 'fall': fall, 'boulder': lambda: boulder(170), 'slab': lambda: boulder(180)}
+TRIS = {'fall': (26000, 9000, 2500), 'boulder': (1500, 400, 100), 'slab': (1300, 360, 90), 'wall': (17000, 4500, 900), 'stack': (9000, 2200, 500), 'ring': (6500, 1800, 420), 'cave': (9000, 2600, 600), 'head': (2400, 700, 160)}
 
 
-def build():
-    return {k: mesh(*f(), TRIS.get(k, (15000, 3800, 800))) for k, f in KINDS.items()}
+def build(have={}):
+    return {k: have.get(k) or mesh(*f(), TRIS.get(k, (15000, 3800, 800))) for k, f in KINDS.items()}
 
 
 def pack(kit, path):

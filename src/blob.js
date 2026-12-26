@@ -12,9 +12,10 @@ const radius = v => Math.cbrt(v * 3 / (4 * Math.PI)), LEAST = .07, START = .42, 
 const GRAV = 18, DROP = 14, SPEED = 17; // a little heavier than the world, so jumps are quick; how thrown water falls, and how fast it leaves
 
 export function makeBlob({ U, water, ground, drift, scene, over, shadow, phone, onPlop, onGush = () => {} }) {
-  const at = ground.at, b = { p: [0, 0, 0], v: [0, 0, 0], w: [0, 0, 0], vol: START, r: radius(START), m: START * 1000, I: 1, state: 2, big: true, set: { p: [0, 0, 0] }, ground: false, wet: 0, deep: 0, eta: -99, climb: 0, full: false, thirst: 0, surf: 0, head: 0, lean: 0, U: 0, touch: false, glide: 0, charge: 0, boom: 0, jet: 0, pull: 0, on: false, spin: 0, size: 0, form: 0, rise: 0, fit: 2, wave: 0, heavy: 0, glow: 0, chain: 0 };
+  const at = ground.feet, rock = ground.rock, b = { grip: 0, gn: [0, 1, 0], can: 'dive', p: [0, 0, 0], v: [0, 0, 0], w: [0, 0, 0], vol: START, r: radius(START), m: START * 1000, I: 1, state: 2, big: true, set: { p: [0, 0, 0] }, ground: false, wet: 0, deep: 0, eta: -99, climb: 0, full: false, thirst: 0, surf: 0, head: 0, lean: 0, U: 0, touch: false, glide: 0, charge: 0, boom: 0, jet: 0, pull: 0, on: false, spin: 0, size: 0, form: 0, rise: 0, fit: 2, wave: 0, heavy: 0, glow: 0, chain: 0 };
   const gobs = []; let coyote = 0, squash = 0, squashV = 0, jig = 0, gap = 0, sip = 0, wasWet = 0, still = 0, surfing = false, spent = false, veer = 0, dry = 0, up = 0, fan = 0, air = 0;
-  const near = (x, z) => water.near(x, z);
+  // the water here: read back from the simulation, and past its edge worked out from the swell
+  const near = (x, z) => { const q = ground.inner(x, z), w = q > 0 ? water.near(x, z) : null; if (q >= 1 || q > 0 && !w) return w; const g = at(x, z), y = g < 0 ? water.level(x, z, g) : -99, h = Math.max(0, y - g); if (!w) return h > 0 ? { h, x: 0, z: 0, y } : { h: 0, x: 0, z: 0, y: -99 }; return w.h > 0 && h > 0 ? { h: mix(h, w.h, q), x: w.x * q, z: w.z * q, y: mix(y, w.y, q) } : w; };
   // ---- the lie of the land against a ball: the floor under it, and walls beside it
   const DIR = [...Array(12)].map((_, i) => [Math.cos(i * Math.PI / 6), Math.sin(i * Math.PI / 6)]);
   function hold(o, r, hit) {
@@ -24,6 +25,7 @@ export function makeBlob({ U, water, ground, drift, scene, over, shadow, phone, 
       test(0, 0); for (const [c, s] of DIR) { test(c * r * .4, s * r * .4); test(c * r * .75, s * r * .75); }
       for (const [c, s] of DIR) if (at(x + c * r, z + s * r) > y) { let a = 0, e = r; for (let i = 0; i < 5; i++) { const m = (a + e) / 2; if (at(x + c * m, z + s * m) > y) e = m; else a = m; } if (r - e > pen) { pen = r - e; n = [-c, 0, -s]; } }
       if (!n || pen < .001) break; for (let i = 0; i < 3; i++) o.p[i] += n[i] * pen; const vn = dot(o.v, n); if (vn < 0) for (let i = 0; i < 3; i++) o.v[i] -= n[i] * vn; hit(n, -vn); } }
+  function stones(r, hit) { for (let i = 0; i < 2; i++) { const c = rock.touch(b.p, r); if (!c) return; const n = c.n, k = r - c.d; for (let j = 0; j < 3; j++) b.p[j] += n[j] * k; const vn = dot(b.v, n); if (vn < 0) for (let j = 0; j < 3; j++) b.v[j] -= n[j] * vn; hit(c.s[1] > n[1] ? c.s : n, Math.max(0, -vn)); } }
 
   // ---- thrown and gathered water. kind 0 flies and lands, 1 is being drawn in, 2 is only spray
   const gob = (kind, p, v, vol, seen = vol) => { if (gobs.length > 110) { if (kind === 2) return; const i = gobs.findIndex(g => g.kind === 2); if (i >= 0) gobs.splice(i, 1); } gobs.push({ kind, p: [...p], v: [...v], vol, r: radius(seen), t: 0, last: [...p] }); };
@@ -107,7 +109,7 @@ export function makeBlob({ U, water, ground, drift, scene, over, shadow, phone, 
   function crown(h, rise) { const y = b.eta > -90 && b.wet > 0 ? b.eta : b.p[1] - b.r * .8, n = phone ? 60 : 190, s = 2.5 + h * .26; for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, k = s * (.6 + .7 * Math.random()), q = b.r * (.6 + .6 * Math.random()); puff([b.p[0] + Math.cos(a) * q, y + .1, b.p[2] + Math.sin(a) * q], [Math.cos(a) * k, (1.5 + 3.5 * Math.random()) * (1 + rise), Math.sin(a) * k], .018 + .05 * Math.random() ** 2, 1.1, 9, .7 + .3 * Math.random()); }
     for (let i = 0; i < 16; i++) { const a = Math.random() * 6.283, k = s * (.5 + .8 * Math.random()); gob(2, [b.p[0] + Math.cos(a) * b.r, y + .15, b.p[2] + Math.sin(a) * b.r], [Math.cos(a) * k, 2.5 + 4 * Math.random(), Math.sin(a) * k], 0, .0006 + .004 * Math.random() ** 2); } }
   function burst(h, inp) {
-    const w = near(b.p[0], b.p[2]), pool = w && w.h > .28, x = b.p[0], z = b.p[2], y = pool ? w.y : at(x, z), rad = 1.5; h = Math.min(HIGH, h * (radius(START) / b.r) ** .2); let vol;
+    const w = near(b.p[0], b.p[2]), wall = stuck, pool = w && w.h > .28 && !wall, x = b.p[0], z = b.p[2], y = pool ? w.y : wall || rock.touch(b.p, b.r + .3) ? b.p[1] - b.r : at(x, z), rad = 1.5; if (wall) { stuck = false; regrip = .6; for (let i = 0; i < 3; i += 2) b.v[i] += gn[i] * 5; } h = Math.min(HIGH, h * (radius(START) / b.r) ** .2); let vol;
     if (pool) { vol = Math.min(6.3 * rad * rad * w.h * .45, 1 + .13 * h); water.give(x, z, rad, -vol); } else { vol = Math.min(b.vol - LEAST, (.05 + .085 * b.vol) * (.6 + h / 20)); if (vol < .02) { b.thirst = 4; h = 3; vol = Math.max(0, vol); } b.vol -= vol; }
     const v = Math.sqrt(36 * h), L = Math.hypot(inp.x, inp.z), go = surfing ? 0 : 1.5 + h * .16; b.v[1] = v; if (L > .2) { b.v[0] += inp.x / L * go; b.v[2] += inp.z / L * go; } if (pool) b.p[1] = Math.max(b.p[1], y - b.r * .3); b.ground = false; coyote = 0; b.jet = .4; b.glide = 0; b.boom = Math.min(1, .35 + h / 30); squashV += 10; jig = 1; peak = b.p[1];
     const R = Math.min(pool ? .42 + .013 * h : .34 + .010 * h, .8), o = gey.fire(x, y, z, h * (pool ? .84 : .68), R, b.v[0] * .10, b.v[2] * .10); if (h < 4) gey.live.pop(); crown(h, .6); onGush(Math.min(1, .3 + h / 26), b.p);
@@ -134,8 +136,11 @@ export function makeBlob({ U, water, ground, drift, scene, over, shadow, phone, 
   function bend(n, f) { const t = Math.hypot(...b.v), all = Math.hypot(t, f); if (f < 1 || all < 4) return; const s = f / all, keep = clamp(1.12 - s * .95, .2, 1); if (n[1] < .45) { if (s > .5) b.v[1] = Math.max(b.v[1], all * keep * (s - .5) * 2); return; } const go = Math.max(t, all * keep); if (n[1] > .93 && s > .6) return; for (let i = 0; i < 3; i++) b.v[i] *= go / (t || 1); }
   const tip = (to, rate) => { const v = b.v, hs = Math.hypot(v[0], v[2]), sp = Math.hypot(hs, v[1]); if (sp < .5) return; const a = Math.atan2(v[1], hs), e = clamp(to - a, -rate, rate), c = sp * Math.cos(a + e), thin = hs < .8; v[0] = (thin ? face[0] : v[0] / hs) * c; v[2] = (thin ? face[1] : v[2] / hs) * c; v[1] = sp * Math.sin(a + e); }; // turn the way it is going up or down, and keep the speed
   function flow(h, inp, w, g, dep, cx, cz, L) {
-    const v = b.v, x = b.p[0], z = b.p[2], y = b.p[1], hold = !!inp.dive && !slam && load < 0, inW = dep > .1 && b.jet <= 0 && y < b.eta + b.r * .35, under = inW && b.deep > b.r * .7; let hs = Math.hypot(v[0], v[2]); const sp0 = Math.hypot(hs, v[1]);
-    holdT = hold ? holdT + h : 0; airT = inW || b.ground ? 0 : airT + h; landed += h; sank = under ? sank + h : 0; b.heavy += ((hold ? 1 : 0) - b.heavy) * (1 - Math.exp(-h * 10)); if (sank < 1.5) b.glide = .3; // the view stays above for a quick dive
+    // the one button: over water deep enough it dives, anywhere else it jumps
+    const wide = dep > 1.05, float = dep > .1 && b.jet <= 0 && b.p[1] < b.eta + b.r * .35; buf -= h; jumpT += h; if (buf > 0 && mode === '' && !slam && load < 0) { if (wide && (float || !b.ground && coyote <= 0)) { mode = 'dive'; buf = 0; } else if (b.ground || coyote > 0 || float) { jump(dep); mode = 'jump'; buf = 0; } }
+    if (inp.dive && mode !== 'dive' && mode !== 'spent' && wide && !float && !b.ground && b.v[1] < 0) mode = 'dive'; if (mode === 'dive' && !wide && b.ground) { mode = 'spent'; armed = false; deepest = 0; }
+    const v = b.v, x = b.p[0], z = b.p[2], y = b.p[1], hold = mode === 'dive' && !slam && load < 0, inW = dep > .1 && b.jet <= 0 && y < b.eta + b.r * .35, under = inW && b.deep > b.r * .7; let hs = Math.hypot(v[0], v[2]); const sp0 = Math.hypot(hs, v[1]);
+    holdT = hold ? holdT + h : 0; airT = inW || b.ground ? 0 : airT + h; landed += h; sank = under ? sank + h : 0; b.heavy += ((hold ? 1 : 0) - b.heavy) * (1 - Math.exp(-h * 10)); if (sank < 1.5 && b.deep < 5.5) b.glide = .3; // the view stays above for a quick dive
     b.etaS = b.etaS === undefined || b.eta < -90 || Math.abs(b.etaS - b.eta) > 1.5 ? b.eta : b.etaS + (b.eta - b.etaS) * (1 - Math.exp(-h * 14));
     // which way: speed is kept and only its direction turns
     let want = 0; if (L > .1) { const a = Math.atan2(v[0], -v[2]), to = Math.atan2(inp.x, -inp.z); let d = to - a; d = Math.atan2(Math.sin(d), Math.cos(d)); const back = Math.abs(d) > 2.2;
@@ -156,11 +161,36 @@ export function makeBlob({ U, water, ground, drift, scene, over, shadow, phone, 
       else if (armed && b.deep > b.r * .2 && sp0 > 4) { tip(mix(.36, .80, ease(.5, 3.4, deepest)), 6 * h); v[1] += 4 * h; } // up and out
       else { const e = b.etaS - b.r * .30 - y; if (!ramp && !b.climb) v[1] += (clamp(e, -.5, 2.2) * 80 - v[1] * (e > 1 ? 7 : 12)) * h; if (b.deep < b.r) armed = false, deepest = 0; if (hs < 6 || y > b.eta - b.r) coyote = .12; }
     } else {
-      if (wasIn && v[1] > 4.5 && armed) leave(); if (!b.climb) v[1] -= GRAV * (hold ? 2.1 : 1) * (b.ground ? .9 : 1) * h; if (hold && airT > .05 && hs > 1) tip(-1.05, 1.6 * h);
-      if (b.ground) { if (!hold && armed) { v[1] += 4.5 + Math.min(5, hs * .24) + 2.5 * ease(0, .5, deepest); b.ground = false; armed = false; deepest = 0; squashV += 6; onPlop(.8, b.p); } else if (hold) { armed = true; deepest = Math.min(.5, holdT); } landed = 0; } else if (landed < .14 && !armed && !ramp && v[1] < 3 && y - g < b.r + .5) v[1] = Math.min(v[1], Math.max(v[1] - 26 * h, hs * (at(x + dx * .6, z + dz * .6) - at(x - dx * .6, z - dz * .6)) / 1.2)); // it clings over small bumps
+      if (wasIn && v[1] > 4.5 && armed) leave(); if (!b.climb) v[1] -= GRAV * (hold ? 2.1 : mode === 'jump' && inp.dive && v[1] > 0 && jumpT < .32 ? .5 : 1) * (b.ground ? .9 : 1) * h; if (hold && airT > .05 && hs > 1) tip(-1.05, 1.6 * h);
+      if (b.ground) { if (!hold) armed = false, deepest = 0; landed = 0; } else if (landed < .14 && jumpT > .3 && !armed && !ramp && v[1] < 3 && y - g < b.r + .5) v[1] = Math.min(v[1], Math.max(v[1] - 26 * h, hs * (at(x + dx * .6, z + dz * .6) - at(x - dx * .6, z - dz * .6)) / 1.2)); // it clings over small bumps
       if (airT > .3 && !hold) { armed = false; deepest = 0; }
     }
     wasIn = inW; b.touch = false; b.U = Math.max(5, hs);
+  }
+  // a jump: higher the longer you hold it, and a little more with a run-up
+  let mode = '', wasD = false, buf = 0, jumpT = 9;
+  function jump(dep) { const hs = Math.hypot(b.v[0], b.v[2]); b.v[1] = Math.max(b.v[1], 0) * .4 + (8.6 + Math.min(2.6, hs * .13)) * (radius(START) / b.r) ** .25; b.p[1] += .04; b.ground = false; coyote = 0; jumpT = 0; landed = 9; armed = false; squashV += 8; jig = Math.min(1, jig + .25); if (dep > .06) throwUp(.35, 9); else spray([b.p[0], b.p[1] - b.r, b.p[2]], 5, 1.6, .002); onPlop(.8, b.p); }
+
+  // ---- on rock. Push against a face and you flow up it: whatever way you push is turned to lie along the stone, so forward is up a
+  // wall, and over a crown it is forward again. Speed you arrive with carries you on, falling water helps, and the button throws you off
+  let stuck = false, lost = 0, urge = 0, regrip = 0, struck = 0, pre = 0, crept = 0; const gn = b.gn, slick = U.uSlick.value; let slot = 0;
+  const along = (ix, iz, n) => { const c = Math.max(-.9, n[1]), ax = n[2], az = -n[0], k = (ax * ix + az * iz) / (1 + c); return [ix * c + ax * k, az * ix - ax * iz, iz * c + az * k]; }; // turned as 'up' is turned to lie along n
+  function face3(r) { const p = b.p, [x, y, z] = p; let c = rock.touch(p, r); const e = .6, gx = (at(x + e, z) - at(x - e, z)) / (2 * e), gz = (at(x, z + e) - at(x, z - e)) / (2 * e), s = Math.hypot(gx, gz);
+    if (s > 1.3 && (stuck || at(x + gx / s * 3, z + gz / s * 3) > y + 4)) { const m = Math.hypot(1, s), d = (y - at(x, z)) / m; if (d < r && (!c || d < c.d)) { const n = [-gx / m, 1 / m, -gz / m]; c = { d: Math.max(d, -b.r), n, s: n }; } } return c; } // a bank of earth too steep to walk counts as well
+  function grab(h, inp, L) {
+    regrip -= h; if (regrip > 0 || mode === 'dive' || slam || load >= 0 || b.jet > 0 || L < .3) { urge = 0; return; } const c = face3(b.r + .07); if (!c || c.s[1] > .62) { urge = 0; return; }
+    const m = Math.hypot(c.s[0], c.s[2]) || 1, into = -(c.s[0] * inp.x + c.s[2] * inp.z) / m / Math.hypot(inp.x, inp.z); urge = into > .4 ? urge + h : 0; if (!(urge > .04 || into > .2 && struck > 4)) return;
+    stuck = true; lost = 0; for (let i = 0; i < 3; i++) gn[i] = c.s[i]; const w = along(inp.x, inp.z, gn), l = Math.hypot(...w) || 1, s = clamp(pre * .88, 5, 24); b.v = w.map(q => q / l * s); armed = false; deepest = 0; b.hug = 0; mode = mode && 'spent'; airT = 0; if (pre > 5) { squashV -= 5; jig = Math.min(1, jig + .5); spray(b.p, 8, 2 + pre * .12, .003); onPlop(Math.min(3, pre * .16), b.p); } }
+  function cling(h, inp, dep, L) {
+    const v = b.v, c = face3(b.r + .5); b.climb = 1; wasIn = false; b.touch = false; b.glide = .3; buf -= h; jumpT += h;
+    if (!c) { if ((lost += h) > .05) { stuck = false; regrip = .12; landed = 9; coyote = .1; } v[1] -= GRAV * h * .5; return; } lost = 0;
+    const q = 1 - Math.exp(-h * 16); for (let i = 0; i < 3; i++) gn[i] += (c.s[i] - gn[i]) * q; { const l = Math.hypot(...gn) || 1; for (let i = 0; i < 3; i++) gn[i] /= l; }
+    if (buf > 0) { buf = 0; const up = gn[1] < 0 ? .3 : 1; for (let i = 0; i < 3; i++) v[i] = v[i] * .55 + gn[i] * 8 + (i === 1 ? 7.5 * up : 0); stuck = false; regrip = .32; mode = 'jump'; jumpT = 0; landed = 9; squashV += 8; jig = 1; spray(b.p, 8, 3, .003); onPlop(1.2, b.p); return; }
+    const w = L > .1 ? along(inp.x, inp.z, gn) : [0, 0, 0], l = Math.hypot(...w) || 1; let fed = false; if (gn[1] < .5) { const a = near(b.p[0] - gn[0] * 1.1, b.p[2] - gn[2] * 1.1); fed = a && a.h > .02 && Math.hypot(a.x, a.z) > .15 && a.y > b.p[1] - 1; } b.fed = fed;
+    if (gn[1] > .74 || dep > .3 && b.wet > .5 && (w[1] < -.2 || L <= .1)) { stuck = false; b.ground = gn[1] > .74; landed = 0; regrip = .15; return; }
+    const top = (w[1] > 0 ? 9.6 - .8 * w[1] : 9.6 - 5 * w[1]) + (fed ? 6.5 : 0), vn = dot(v, gn), t = v.map((q, i) => q - gn[i] * vn), sp = Math.hypot(...t), goal = L > .1 ? w.map(q => q / l * Math.max(top * L, sp > top ? sp : 0)) : [0, -1.3, 0].map((q, i) => q + gn[i] * 1.3 * gn[1]), k = 1 - Math.exp(-h * (L > .1 ? 6.5 : 4)); // more than its own pace was brought along, and wears off
+    for (let i = 0; i < 3; i++) t[i] += (goal[i] - t[i]) * k; if (sp > top) { const s = 1 - (sp - top) / sp * (1 - Math.exp(-h * (.7 + .5 * Math.max(0, w[1])))); for (let i = 0; i < 3; i++) t[i] *= s; } const press = clamp((c.d - b.r * .94) * 14, -4, 7); for (let i = 0; i < 3; i++) v[i] = t[i] - gn[i] * press;
+    const hs = Math.hypot(v[0], v[2]); b.spin *= .9; b.lean *= .95; turnV *= .9; if (hs > 2) { face[0] = v[0] / hs; face[1] = v[2] / hs; } b.U = 5; crept += sp * h; if (crept > .55) { crept = 0; slick[slot].set(b.p[0] - gn[0] * b.r * .9, b.p[1] - gn[1] * b.r * .9, b.p[2] - gn[2] * b.r * .9, 1); slot = (slot + 1) % slick.length; }
   }
   // into the water: nose first it slips in and gains, flat it slaps
   function enter(hold, sp) { const v = b.v, hs = Math.hypot(v[0], v[2]), a = Math.atan2(-v[1], hs); landed = 9; if (hold || a > 1.0 && hs > 4) { const k = Math.min(1 + 1.8 / (sp || 1), Math.max(1, 29 / (sp || 1))); for (let i = 0; i < 3; i++) v[i] *= k; b.chain++; b.glow = 1; b.boom = Math.max(b.boom, .22); throwUp(1, sp); } else { b.chain = 0; for (let i = 0; i < 3; i++) v[i] *= i === 1 ? .35 : .86; throwUp(.45, sp); if (a < .62 && hs > 9) { v[1] = -v[1] * .75; b.p[1] += .05; b.jet = .06; } } }
@@ -173,7 +203,7 @@ export function makeBlob({ U, water, ground, drift, scene, over, shadow, phone, 
     stir -= dt; if (stir <= 0) water.u.uPoke.value[1].z = 0;
     // size follows what it holds
     b.r += (radius(b.vol) - b.r) * (1 - Math.exp(-dt * 9)); b.m = b.vol * 1000; b.I = .4 * b.m * b.r * b.r; b.full = b.vol >= MOST - .02;
-    b.thirst = 0; begin(inp); gush(dt, inp);
+    b.thirst = 0; if (inp.dive && !wasD) buf = .13; wasD = !!inp.dive; if (!inp.dive) mode = ''; for (const s of slick) s.w = Math.max(0, s.w - dt / 7); rock.warm(b.p[0], b.p[2]); begin(inp); gush(dt, inp); b.grip += ((stuck ? 1 : 0) - b.grip) * (1 - Math.exp(-dt * 12));
     const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n; for (let i = 0; i < n; i++) sub(h, inp);
     const sp = Math.hypot(...b.v); if (surfing) room(dt); wave(dt, inp); crest(dt);
     // gather
@@ -190,13 +220,17 @@ export function makeBlob({ U, water, ground, drift, scene, over, shadow, phone, 
     if (b.wet > .25 && wasWet < .05 && !(surfing && b.v[1] > -4) && b.v[1] < -2.5) { const f = Math.min(9, -b.v[1]); spray([b.p[0], b.eta, b.p[2]], 8 + f * 2 | 0, 2 + f * .45, b.vol * .003 + .0004); onPlop(f * (.5 + b.r), b.p); if (b.v[1] < -11) crown(-b.v[1] * .7, .5); p.set(b.p[0], b.p[2], b.r * 1.6 + .4, -Math.min(6, f * .8)); } wasWet = b.wet; body.step(dt, b, { squash, jig, gone: b.form, glow: b.glow }); draw();
   }
   function sub(h, inp) {
-    const w = near(b.p[0], b.p[2]), x = b.p[0], z = b.p[2], g = at(x, z); let cx = 0, cz = 0, s = 0, dep = 0; if (w && w.h > .02) { dep = w.h; b.eta = w.y; cx = w.x; cz = w.z; } else if (!w && g < -.2) { dep = -g; b.eta = 0; } else b.eta = -99;
+    const w = near(b.p[0], b.p[2]), x = b.p[0], z = b.p[2], g = at(x, z); let cx = 0, cz = 0, s = 0, dep = 0; if (w && w.h > .02) { dep = w.h; b.eta = w.y; cx = w.x; cz = w.z; } else if (!w && g < -.2) { dep = -g; b.eta = 0; } else b.eta = -99; if (dep && stuck && g > b.p[1] + b.r) { dep = 0; b.eta = -99; } // that water runs over the top of the cliff you are on
     if (dep) s = clamp((b.eta - b.p[1] + b.r) / (2 * b.r), 0, 1); b.wet = s; b.deep = dep ? Math.max(0, b.eta - b.p[1]) : 0; const L = Math.hypot(inp.x, inp.z); b.last = [...b.p]; coyote -= h; b.glide = surfing ? 1.6 : Math.max(0, b.glide - h); if (!surfing) b.touch = false;
-    if (surfing) ride(h, inp, w, g, L); else flow(h, inp, w, g, dep, cx, cz, Math.min(1, L));
-    const f = Math.hypot(...b.v), lim = 38; if (f > lim) for (let i = 0; i < 3; i++) b.v[i] *= lim / f; for (let i = 0; i < 3; i++) b.p[i] += b.v[i] * h; b.p[0] = clamp(b.p[0], -248, 248); b.p[2] = clamp(b.p[2], -248, 248);
-    const was = b.ground; b.ground = false; const hit = (n, f = 0) => { if (!surfing) bend(n, f); if (n[1] > .5) { b.ground = true; coyote = .11; if (f > 2.2) { squashV -= Math.min(9, f * .75); jig = Math.min(1, jig + f * .06); if (!was && f > 5) { spray([b.p[0], b.p[1] - b.r, b.p[2]], 4, 1 + f * .15, b.vol * .001 + .0003); onPlop(f * .16, b.p); } } } else if (n[1] < .45) { b.wall = n; b.hug = surfing ? .14 : .35; } };
-    hold(b, b.r * .94, hit); drift.touch(b, hit, h); b.w = [0, 0, 0]; if (surfing && !b.climb) { const f = b.v[0] * Math.sin(b.head) - b.v[2] * Math.cos(b.head); b.U = clamp(Math.min(b.U, f + 4), 3, 30); }
+    b.stuck = stuck; b.can = !stuck && dep > 1.05 && !b.ground ? 'dive' : 'jump'; pre = Math.hypot(...b.v); if (surfing) ride(h, inp, w, g, L); else if (stuck) cling(h, inp, dep, Math.min(1, L)); else flow(h, inp, w, g, dep, cx, cz, Math.min(1, L));
+    const f = Math.hypot(...b.v), lim = 38; if (f > lim) for (let i = 0; i < 3; i++) b.v[i] *= lim / f; for (let i = 0; i < 3; i++) b.p[i] += b.v[i] * h; edge(h);
+    const was = b.ground; b.ground = false; struck = 0; let crash = 0; const hit = (n, f = 0) => { if (n[1] < .62) struck = Math.max(struck, f); if (surfing && n[1] < .45) crash = Math.max(crash, f); if (stuck) { /* rounding a corner of the rock keeps its speed */ for (let i = 0; i < 3; i++) gn[i] += (n[i] - gn[i]) * .3; const l = Math.hypot(...gn) || 1, q = Math.hypot(...b.v); for (let i = 0; i < 3; i++) gn[i] /= l; if (q > .25 * pre) for (let i = 0; i < 3; i++) b.v[i] *= Math.min(1.6, Math.max(1, Math.min(pre, 26) * .95 / q)); } else if (!surfing) bend(n, f); if (n[1] > .5) { b.ground = true; coyote = .11; if (f > 2.2) { squashV -= Math.min(9, f * .75); jig = Math.min(1, jig + f * .06); if (!was && f > 5) { spray([b.p[0], b.p[1] - b.r, b.p[2]], 4, 1 + f * .15, b.vol * .001 + .0003); onPlop(f * .16, b.p); } } } else if (n[1] < .45) { b.wall = n; b.hug = surfing ? .14 : .35; } };
+    hold(b, b.r * .94, hit); stones(b.r * .94, hit); drift.touch(b, hit, h); if (crash > 6) { b.touch = true; loose(); surfing = b.on = false; spent = true; b.size = 0; } if (!surfing && !stuck) grab(h, inp, L); if (stuck) b.ground = false; b.w = [0, 0, 0]; if (surfing && !b.climb) { const f = b.v[0] * Math.sin(b.head) - b.v[2] * Math.cos(b.head); b.U = clamp(Math.min(b.U, f + 4), 3, 30); }
     if (b.ground && !L && !surfing && Math.hypot(b.v[0], b.v[2]) < 1.2 && s < .1 && at(x + .3, z) - at(x - .3, z) < .3 && at(x, z + .3) - at(x, z - .3) < .3) { b.v[0] *= .9; b.v[2] *= .9; if (Math.hypot(b.v[0], b.v[2]) < .12) b.v = [0, 0, 0]; } }
+
+  // the world goes on past the live valley, but only over the sea. Far out it turns you back
+  function edge(h) { const p = b.p, v = b.v, m = Math.max(Math.abs(p[0]), Math.abs(p[2])); b.far = 0; if (m < 249) return; if (p[2] < -248) p[2] = -248; if (at(p[0], p[2]) > 2.6 && !rock.touch(p, b.r + .4)) { const q = b.last; if (at(q[0], q[2]) < at(p[0], p[2])) { p[0] = q[0]; p[2] = q[2]; const e = 2, gx = at(p[0] + e, p[2]) - at(p[0] - e, p[2]), gz = at(p[0], p[2] + e) - at(p[0], p[2] - e), l = Math.hypot(gx, gz) || 1, k = Math.max(0, (v[0] * gx + v[2] * gz) / l) + 1; v[0] -= gx / l * k; v[2] -= gz / l * k; } }
+    const X = p[0], Z = p[2] - 440, d = Math.hypot(X, Z); if (d > 640) { const k = Math.min(40, (d - 640) * .5) * h; v[0] -= X / d * k; v[2] -= Z / d * k; b.far = 1; } }
 
   // ---- the picture
   const u = { ...U };
@@ -216,5 +250,5 @@ export function makeBlob({ U, water, ground, drift, scene, over, shadow, phone, 
     let c = 0; for (const g of gobs) { if (c >= cap) break; gA.setXYZW(c, g.p[0], g.p[1], g.p[2], g.kind === 2 ? g.r * (1 - g.t / 1.1) : g.r); gB.setXYZW(c, g.v[0], g.v[1], g.v[2], c * .37); c++; } gg.instanceCount = c; gA.needsUpdate = gB.needsUpdate = true;
   }
   return Object.assign(b, { gobs, step, START, MOST, LEAST, see(v) { body.see(v && b.form < .93); },
-    put(x, z, vol = b.vol) { const g = at(x, z), w = near(x, z), e = w && w.h > .1 ? w.y : g < 0 ? 0 : -99; b.vol = vol; b.r = radius(vol); b.p = [x, Math.max(g + b.r + .5, e + .1), z]; b.last = [...b.p]; b.v = [0, 0, 0]; b.hug = 0; b.wall = [0, 0, 0]; squash = squashV = jig = 0; turnV = airT = holdT = deepest = sank = 0; steep = 0; armed = wasIn = false; b.etaS = undefined; b.chain = b.glow = b.heavy = 0; surfing = false; b.surf = b.lean = b.glide = 0; water.u.uWaveK.value.w = 0; load = -1; slam = wasG = false; fuse = b.boom = b.jet = 0; for (const d of due) water.give(d.p[0], d.p[2], 1, d.vol); due = []; gey.clear(); cr.A = 0; b.size = b.form = b.rise = 0; b.pull = 0; b.on = false; body.put(b.p); draw(); } });
+    put(x, z, vol = b.vol) { const g = at(x, z), w = near(x, z), e = w && w.h > .1 ? w.y : g < 0 ? 0 : -99; b.vol = vol; b.r = radius(vol); b.p = [x, Math.max(g + b.r + .5, e + .1), z]; b.last = [...b.p]; b.v = [0, 0, 0]; b.hug = 0; b.wall = [0, 0, 0]; squash = squashV = jig = 0; turnV = airT = holdT = deepest = sank = 0; steep = 0; armed = wasIn = stuck = false; mode = ''; buf = regrip = b.grip = 0; rock.warm(x, z); b.etaS = undefined; b.chain = b.glow = b.heavy = 0; surfing = false; b.surf = b.lean = b.glide = 0; water.u.uWaveK.value.w = 0; load = -1; slam = wasG = false; fuse = b.boom = b.jet = 0; for (const d of due) water.give(d.p[0], d.p[2], 1, d.vol); due = []; gey.clear(); cr.A = 0; b.size = b.form = b.rise = 0; b.pull = 0; b.on = false; body.put(b.p); draw(); } });
 }

@@ -14,6 +14,8 @@ export const swellGLSL = `uniform vec4 uSw[5];uniform float uSwell;
 vec3 swell(vec2 p){vec3 r=vec3(0);for(int i=0;i<5;i++){float a=dot(uSw[i].xy,p)-uSw[i].z,s=sin(a),c=cos(a);r+=vec3(s,c*uSw[i].xy)*uSw[i].w;}return r*uSwell;}
 vec2 swellV(vec2 p,float h){vec2 r=vec2(0);for(int i=0;i<5;i++)r+=normalize(uSw[i].xy)*sin(dot(uSw[i].xy,p)-uSw[i].z)*uSw[i].w;return r*uSwell*sqrt(9.81/max(h,1.));}`;
 
+// the hill of a wave being ridden, where there is no simulation to raise it
+export const humpGLSL = `uniform vec4 uWave,uWaveK;float hump(vec2 p){if(uWaveK.w<=0.)return 0.;vec2 e=p-uWave.xy;float al=dot(e,uWave.zw)/uWaveK.y,la=dot(e,vec2(-uWave.w,uWave.z))/uWaveK.z;al*=al>0.?1.35:.8;return uWaveK.x*exp(-al*al-la*la)*clamp(uWaveK.w/8.,0.,1.);}`;
 const head = `precision highp float;precision highp int;precision highp sampler2D;in vec2 vUv;uniform sampler2D tS,tB;uniform float uDt,uDx,uT;uniform vec2 uN;
 #define S(i,j) texelFetch(tS,clamp(c+ivec2(i,j),ivec2(0),ivec2(uN)-1),0)
 #define B(i,j) texelFetch(tB,clamp(c+ivec2(i,j),ivec2(0),ivec2(uN)-1),0).r
@@ -116,6 +118,8 @@ export class Water {
   scan(x, z) { if (this.nearBusy) return; const m = this.nearN, c = v => Math.min(this.n - m, Math.max(0, Math.round((v / this.dx + this.n / 2) - m / 2))), i = c(x), j = c(z); this.nearBusy = true; this.u.uAt.value.set(i, j); this.u.tS.value = this.s[0].texture; this.draw(this.nearM, this.nearT); this.R.readRenderTargetPixelsAsync(this.nearT, 0, 0, m, m, this.nearB).then(() => { [this.nearA, this.nearB] = [this.nearB, this.nearA]; this.nearAt = [i, j]; this.nearOK = true; this.nearBusy = false; }, () => { this.nearBusy = false; }); }
   // depth h, current x z and surface height y at a place, or null where it has not been read
   near(x, z) { if (!this.nearOK) return null; const m = this.nearN, u = x / this.dx + this.n / 2 - .5 - this.nearAt[0], v = z / this.dx + this.n / 2 - .5 - this.nearAt[1], i = Math.floor(u), j = Math.floor(v); if (i < 0 || j < 0 || i > m - 2 || j > m - 2) return null; const a = this.nearA, f = u - i, g = v - j; let h = 0, cx = 0, cz = 0, y = 0, q = 0; for (let k = 0; k < 4; k++) { const e = ((j + (k >> 1)) * m + i + (k & 1)) * 4, w = (k & 1 ? f : 1 - f) * (k >> 1 ? g : 1 - g); if (a[e] < .004) continue; h += a[e] * w; cx += a[e + 1] * w; cz += a[e + 2] * w; y += a[e + 3] * w; q += w; } return q > .01 ? { h, x: cx / q, z: cz / q, y: y / q } : { h: 0, x: 0, z: 0, y: -99 }; }
+  // how high the open sea stands at a place over a bed f, past the edge of the simulation
+  level(x, z, f) { let y = 0; for (const w of this.u.uSw.value) y += Math.sin(w.x * x + w.y * z - w.z) * w.w; const t = Math.min(1, Math.max(0, (-.3 - f) / 6.7)); y *= this.u.uSwell.value * t * t * (3 - 2 * t); const K = this.u.uWaveK.value, W = this.u.uWave.value; if (K.w > 0) { const ex = x - W.x, ez = z - W.y; let al = (ex * W.z + ez * W.w) / K.y; const la = (-ex * W.w + ez * W.z) / K.z; al *= al > 0 ? 1.35 : .8; y += K.x * Math.exp(-al * al - la * la) * Math.min(1, K.w / 8); } return y; }
   // hands water to the valley, or takes it. What cannot go in one frame waits for the next, so none is lost
   give(x, z, r, v) { const g = this.gifts.find(g => Math.sign(g[3]) === Math.sign(v) && Math.hypot(g[0] - x, g[1] - z) < .35); if (g) { g[3] += v; g[2] = Math.max(g[2], r); } else this.gifts.push([x, z, r, v]); }
 
