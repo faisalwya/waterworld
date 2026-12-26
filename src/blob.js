@@ -9,7 +9,7 @@ const radius = v => Math.cbrt(v * 3 / (4 * Math.PI)), LEAST = .07, START = .42, 
 const GRAV = 18, DROP = 14, SPEED = 17; // a little heavier than the world, so jumps are quick; how thrown water falls, and how fast it leaves
 
 export function makeBlob({ U, water, ground, drift, scene, over, shadow, phone, onPlop }) {
-  const at = ground.at, b = { p: [0, 0, 0], v: [0, 0, 0], w: [0, 0, 0], vol: START, r: radius(START), m: START * 1000, I: 1, state: 2, big: true, set: { p: [0, 0, 0] }, ground: false, wet: 0, deep: 0, eta: -99, climb: 0, full: false, thirst: 0, surf: 0, head: 0, lean: 0, U: 0, touch: false };
+  const at = ground.at, b = { p: [0, 0, 0], v: [0, 0, 0], w: [0, 0, 0], vol: START, r: radius(START), m: START * 1000, I: 1, state: 2, big: true, set: { p: [0, 0, 0] }, ground: false, wet: 0, deep: 0, eta: -99, climb: 0, full: false, thirst: 0, surf: 0, head: 0, lean: 0, U: 0, touch: false, glide: 0 };
   const gobs = [], path = []; let coyote = 0, want = 0, held = false, rising = false, squash = 0, squashV = 0, jig = 0, gap = 0, sip = 0, stretch = 0, wasWet = 0, still = 0, surfing = false, spent = false, veer = 0, dry = 0, up = 0, fan = 0, air = 0;
   const near = (x, z) => water.near(x, z);
   // ---- the lie of the land against a ball: the floor under it, and walls beside it
@@ -67,7 +67,7 @@ export function makeBlob({ U, water, ground, drift, scene, over, shadow, phone, 
     let d = L > .2 ? Math.atan2(inp.x, -inp.z) - b.head : 0; d = Math.atan2(Math.sin(d), Math.cos(d)); const rate = 2.5; veer += (clamp(d * 4.5, -rate, rate) - veer) * (1 - Math.exp(-h * 8)); b.head += veer * h; const dx = Math.sin(b.head), dz = -Math.cos(b.head), x = b.p[0], z = b.p[2], wet = w && w.h > .05, y = wet ? w.y : g, rise = (at(x + dx, z + dz) - at(x - dx, z - dz)) / 2;
     let top = (dry > .15 ? DRY : TOP) * (1 - .35 * Math.min(1, Math.max(0, Math.abs(d) - 1.2))); if (!b.climb && !wet) top *= 1 - clamp(rise, -.8, .6) * .5; b.U += (top - b.U) * (1 - Math.exp(-h * (b.U < top ? 1.7 : .8)));
     const q = 1 - Math.exp(-h * (b.touch || b.ground ? 9 : 2.5)); b.v[0] += (dx * b.U - b.v[0]) * q; b.v[2] += (dz * b.U - b.v[2]) * q;
-    const e = y + b.r * (wet ? .5 : .95) - b.p[1]; b.touch = wet && e > -.22; if (b.touch) { b.v[1] += (clamp(e, -.4, 1.2) * 95 - b.v[1] * 12) * h; coyote = .12; } else b.v[1] -= GRAV * (b.v[1] < 0 ? 1.1 : .9) * h; if (b.v[1] < 0) rising = false; }
+    const e = y + b.r * (wet ? .5 : .95) - b.p[1]; b.touch = wet && e > -.22; if (b.touch) { b.v[1] += (clamp(e, -.4, 2.4) * 95 - b.v[1] * 12) * h; coyote = .12; } else b.v[1] -= GRAV * (b.v[1] < 0 ? 1.1 : .9) * h; if (b.v[1] < 0) rising = false; }
 
   // ---- one step. input: x z where to go (0..1), jump, dive, gather, throwing (a point or null), look x z
   function step(dt, inp) {
@@ -91,12 +91,13 @@ export function makeBlob({ U, water, ground, drift, scene, over, shadow, phone, 
   }
   function sub(h, inp) {
     const w = near(b.p[0], b.p[2]), x = b.p[0], z = b.p[2], g = at(x, z); let cx = 0, cz = 0, s = 0, dep = 0; if (w && w.h > .02) { dep = w.h; b.eta = w.y; cx = w.x; cz = w.z; } else if (!w && g < -.2) { dep = -g; b.eta = 0; } else b.eta = -99;
-    if (dep) s = clamp((b.eta - b.p[1] + b.r) / (2 * b.r), 0, 1); b.wet = s; b.deep = dep ? Math.max(0, b.eta - b.p[1]) : 0; const floats = s > .22 && dep > b.r * .75, L = Math.hypot(inp.x, inp.z), small = (radius(START) / b.r) ** .22; b.last = [...b.p]; coyote -= h; if (!surfing) b.touch = false;
+    if (dep) s = clamp((b.eta - b.p[1] + b.r) / (2 * b.r), 0, 1); b.wet = s; b.deep = dep ? Math.max(0, b.eta - b.p[1]) : 0; const floats = s > .22 && dep > b.r * .75, L = Math.hypot(inp.x, inp.z), small = (radius(START) / b.r) ** .22; b.last = [...b.p]; coyote -= h; b.glide = surfing ? 1.6 : inp.dive ? 0 : Math.max(0, b.glide - h); if (!surfing) b.touch = false;
     let top = (floats ? 9.5 : 8.2) * small, ax = inp.x * top, az = inp.z * top, k;
     if (surfing) ride(h, inp, w, g, L);
     else if (floats) { // the current carries you, and you swim through it
       const q = 1 - Math.exp(-h * (L ? 3.2 : 1.6) * (.4 + .6 * s)); b.v[0] += (ax + cx - b.v[0]) * q; b.v[2] += (az + cz - b.v[2]) * q;
       const rise = inp.jump && s > .92, sink = inp.dive; let ay = -GRAV + GRAV * Math.min(s / .66, 1 + .5 + Math.min(.9, b.deep * .8)); if (sink) { b.v[1] += (-6.5 - b.v[1]) * (1 - Math.exp(-h * 4)); } else if (rise) { b.v[1] += (9.5 - b.v[1]) * (1 - Math.exp(-h * 3.4)); want = 0; } else b.v[1] += ay * h; b.v[1] *= Math.exp(-h * (sink || rise ? 0 : (7.5 - 4.5 * ease(3, 8, Math.abs(b.v[1]))) * s));
+      if (b.glide > 0 && b.eta - b.p[1] > b.r * .4) b.v[1] += clamp(b.eta - b.p[1] - b.r * .4, 0, 2.4) * 80 * Math.min(1, b.glide * 2) * h; // let go, it stays up on the wave as that rolls on, and is not swallowed by it
       if (want > 0 && s < .95) { b.v[1] = Math.max(b.v[1], 0) + 7.6 * small + .22 * Math.hypot(b.v[0], b.v[2]); b.v[0] *= 1.08; b.v[2] *= 1.08; want = 0; rising = false; squashV += 5; onPlop(1.4, b.p); } }
     else { // on land and in the air
       if (dep) { const q = 1 - Math.exp(-h * 2.2 * Math.min(1, dep / b.r)); b.v[0] += cx * q * .8; b.v[2] += cz * q * .8; }
@@ -107,8 +108,8 @@ export function makeBlob({ U, water, ground, drift, scene, over, shadow, phone, 
     const ix = surfing ? Math.sin(b.head) : inp.x, iz = surfing ? -Math.cos(b.head) : inp.z, il = surfing ? 1 : L; b.climb = 0; if (il > .3 && b.hug > 0 && !b.ground) { const n = b.wall, fx = -n[0], fz = -n[2]; if (ix * fx + iz * fz > .3 * il) for (const d of [.5, 1.1, 1.8]) { const a = near(x + fx * (b.r + d), z + fz * (b.r + d)); if (a && a.h > .02 && Math.hypot(a.x, a.z) > .15) { b.climb = 1; b.v[1] += ((surfing ? 12.5 : 6.2) - b.v[1]) * (1 - Math.exp(-h * 9)); break; } } } b.hug -= h;
     const f = Math.hypot(...b.v), lim = 32; if (f > lim) for (let i = 0; i < 3; i++) b.v[i] *= lim / f; for (let i = 0; i < 3; i++) b.p[i] += b.v[i] * h; b.p[0] = clamp(b.p[0], -248, 248); b.p[2] = clamp(b.p[2], -248, 248);
     const was = b.ground; b.ground = false; const hit = (n, f = 0) => { if (n[1] > .5) { b.ground = true; coyote = .11; if (f > 2.2) { squashV -= Math.min(9, f * .75); jig = Math.min(1, jig + f * .06); if (!was && f > 5) { b.v[1] += f * .10; spray([b.p[0], b.p[1] - b.r, b.p[2]], 4, 1 + f * .15, b.vol * .001 + .0003); onPlop(f * .16, b.p); } } } else if (n[1] < .45) { b.wall = n; b.hug = .14; } };
-    hold(b, b.r * .94, hit); drift.touch(b, hit, h); b.w = [0, 0, 0]; if (surfing && !b.climb) { const f = b.v[0] * Math.sin(b.head) - b.v[2] * Math.cos(b.head); b.U = clamp(Math.min(b.U, f + 4), 3, 30); }
-    if (b.ground && !L && !surfing && Math.hypot(b.v[0], b.v[2]) < 1.2 && s < .1 && at(x + .3, z) - at(x - .3, z) < .3 && at(x, z + .3) - at(x, z - .3) < .3) { b.v[0] *= .9; b.v[2] *= .9; } }
+    hold(b, b.r * .94, hit); drift.touch(b, hit, h); b.w = [0, 0, 0]; if (!b.ground && was && coyote > .06 && !rising && !surfing && Math.abs(b.v[1]) < .8) b.ground = true; if (surfing && !b.climb) { const f = b.v[0] * Math.sin(b.head) - b.v[2] * Math.cos(b.head); b.U = clamp(Math.min(b.U, f + 4), 3, 30); }
+    if (b.ground && !L && !surfing && Math.hypot(b.v[0], b.v[2]) < 1.2 && s < .1 && at(x + .3, z) - at(x - .3, z) < .3 && at(x, z + .3) - at(x, z - .3) < .3) { b.v[0] *= .9; b.v[2] *= .9; if (Math.hypot(b.v[0], b.v[2]) < .12) b.v = [0, 0, 0]; } }
 
   // ---- the picture. A handful of balls run together into one skin, looked for along each ray
   const N = phone ? 6 : 8, u = { ...U, uB: { value: [...Array(N)].map(() => new THREE.Vector4()) }, uC: { value: new THREE.Vector4() }, uSq: { value: new THREE.Vector3() }, uJig: { value: 0 }, uIn: { value: 0 }, uEta: { value: -99 }, uCore: { value: new THREE.Vector4() } };
@@ -121,7 +122,7 @@ export function makeBlob({ U, water, ground, drift, scene, over, shadow, phone, 
     L+=uSun*sh*(pow(sat(dot(r,uL)),260.)*2.4+pow(sat(dot(r,uL)),24.)*.05);L+=vec3(.25,.85,.80)*E*pow(sat(dot(-N,uL)*.7+.3),3.)*.30*sh*(1.-exp(-th*2.));return L+vec3(.10,.42,.44)*E*pow(1.-nv,2.5)*.35;}`;
   const field = `${common}${landGLSL}${skin}uniform vec4 uB[${N}],uC,uCore;uniform vec3 uSq;uniform float uJig,uIn,uEta;in vec3 vB;out vec4 o;
    float map(vec3 p){vec3 q=(p-uC.xyz);q.y=(q.y+uC.w)/uSq.y-uC.w;q.xz/=uSq.x;float d=1e3,k=uC.w*.64;for(int i=0;i<${N};i++){if(uB[i].w<=0.)continue;float e=length(q-uB[i].xyz)-uB[i].w,h=max(k-abs(d-e),0.)/k;d=min(d,e)-h*h*k*.25;}
-    vec3 a=q/uC.w;return d*min(uSq.x,uSq.y)+uC.w*(.012+.055*uJig)*(sin(a.x*3.1+uTime*7.)*sin(a.y*3.7-uTime*6.1)+sin(a.z*3.4+uTime*5.3)*.7);}
+    vec3 a=q/uC.w;return d*min(uSq.x,uSq.y)+uC.w*(.006+.060*uJig)*(sin(a.x*3.1+uTime*7.)*sin(a.y*3.7-uTime*6.1)+sin(a.z*3.4+uTime*5.3)*.7);}
    vec3 nor(vec3 p){vec2 e=vec2(1,-1)*uC.w*.02;return normalize(e.xyy*map(p+e.xyy)+e.yyx*map(p+e.yyx)+e.yxy*map(p+e.yxy)+e.xxx*map(p+e.xxx));}`;
   const main = under => `void main(){vec3 d=normalize(vB-uEye),m=vC-uEye;float R=uSq.z,b=dot(m,d),q=R*R-dot(m,m)+b*b;if(q<0.)discard;q=sqrt(q);float t=max(.05,b-q),e=b+q;bool hit=false;for(int i=0;i<${phone ? 30 : 44};i++){float s=map(uEye+d*t);if(s<.0015*t){hit=true;break;}t+=s*.92;if(t>e)break;}if(!hit)discard;vec3 p=uEye+d*t;
     ${under ? 'if(uIn<.5||p.y>uEta+.12)discard;' : ''}vec4 cp=uVP*vec4(p${under ? '' : '-d*.03'},1);gl_FragDepth=clamp(cp.z/cp.w*.5+.5,0.,1.);vec3 N=nor(p),V=-d,r=refract(d,N,.80);if(r==vec3(0))r=d;float th=0.,s=uC.w*.24;vec3 x=p+r*s*.3;for(int i=0;i<9;i++){if(map(x)>0.)break;th+=s;x+=r*s;}
@@ -141,23 +142,23 @@ export function makeBlob({ U, water, ground, drift, scene, over, shadow, phone, 
   const POSE = [[0, 0, .72], [.62, 0, .50], [-.25, .78, .56], [-.25, -.78, .56], [-.85, 1.5, .36], [-.85, -1.5, .36], [-.85, 0, .50], [-1.75, 0, .30]]; // forward, sideways, size: a ray with its wings swept back
   const back = d => { let q = b.p, l = 0; for (const p of path) { const s = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); if (l + s >= d) { const t = (d - l) / (s || 1); return [mix(q[0], p[0], t), mix(q[1], p[1], t), mix(q[2], p[2], t)]; } l += s; q = p; } return q; };
   const calm = () => jel.forEach(o => { o.p = b.p.map((q, i) => q + o.d[i] * b.r * .4); o.v = [0, 0, 0]; o.s = b.r * .7; });
-  let roll = 0, pace = 0;
+  let roll = 0, pace = 0, firm = 0; // firm: how settled it is on the ground, eased so the shape never snaps
   function sway(h) {
-    const r = b.r, K = 105 * Math.pow(.46 / r, .9), C = .42 * Math.sqrt(K), T = U.uTime.value, f = b.surf, sh = Math.sin(b.head), ch = -Math.cos(b.head), cl = Math.cos(b.lean), sl = Math.sin(b.lean), gapd = r * .66 * stretch, shrink = 1 / Math.cbrt(1 + stretch * 1.7); let wide = 0; const vx = b.v[0], vz = b.v[2], sv = Math.hypot(vx, vz), go = b.ground ? (1 - f) * ease(.4, 5, sv) : 0, hx = vx / (sv || 1), hz = vz / (sv || 1); if (b.ground) roll += sv / (r * 1.5) * h; pace = go;
+    const r = b.r, K = 105 * Math.pow(.46 / r, .9), C = .42 * Math.sqrt(K), T = U.uTime.value, f = b.surf, sh = Math.sin(b.head), ch = -Math.cos(b.head), cl = Math.cos(b.lean), sl = Math.sin(b.lean), gapd = r * .66 * stretch, shrink = 1 / Math.cbrt(1 + stretch * 1.7); let wide = 0; const vx = b.v[0], vz = b.v[2], sv = Math.hypot(vx, vz), go = b.ground ? (1 - f) * ease(.4, 5, sv) : 0, hx = vx / (sv || 1), hz = vz / (sv || 1); if (b.ground) roll += sv / (r * 1.5) * h; pace += (go - pace) * (1 - Math.exp(-h * 9)); firm += ((b.ground ? 1 : 0) - firm) * (1 - Math.exp(-h * 7));
     const cr = Math.cos(roll), sr = Math.sin(roll), tip = d => { const a = d[0] * hx + d[2] * hz, y = d[1], s = -d[0] * hz + d[2] * hx, A = a * cr + y * sr, Y = y * cr - a * sr; return [mix(d[0], hx * A - hz * s, go), mix(y, Y, go), mix(d[2], hz * A + hx * s, go)]; }; // it rolls, lumps and all
-    jel.forEach((o, i) => { const t = i / (N - 1), a = T * 1.3 + i * 2.1, e = r * (i % 2 ? .66 : .50), w = .14 * r, P = POSE[i], tr = back(gapd * i); const dd = tip(o.d), c = [dd[0] * e + Math.cos(a) * w, dd[1] * e + Math.sin(a * 1.3) * w * .6, dd[2] * e + Math.sin(a) * w], y = P[1] * r, z = P[0] * r, u = [sh * z - ch * y * cl, -y * sl, ch * z + sh * y * cl]; const G = []; for (let k = 0; k < 3; k++) G[k] = b.p[k] + mix(mix(i ? c[k] : 0, tr[k] - b.p[k], stretch), u[k], f);
+    jel.forEach((o, i) => { const t = i / (N - 1), a = T * .9 + i * 2.1, e = r * (i % 2 ? .66 : .50), w = r * mix(.14, .05, firm), P = POSE[i], tr = back(gapd * i); const dd = tip(o.d), c = [dd[0] * e + Math.cos(a) * w, dd[1] * e + Math.sin(a * 1.3) * w * .6, dd[2] * e + Math.sin(a) * w], y = P[1] * r, z = P[0] * r, u = [sh * z - ch * y * cl, -y * sl, ch * z + sh * y * cl]; const G = []; for (let k = 0; k < 3; k++) G[k] = b.p[k] + mix(mix(i ? c[k] : 0, tr[k] - b.p[k], stretch), u[k], f);
       const kk = i ? 1 : 5; let D = 0; for (let k = 0; k < 3; k++) { o.v[k] += ((G[k] - o.p[k]) * K * kk - (o.v[k] - b.v[k]) * C * (i ? 1 : 2.4)) * h; o.p[k] += o.v[k] * h; D += (o.p[k] - b.p[k]) ** 2; }
       D = Math.sqrt(D); const lim = r * (i ? 1.15 + 3.3 * stretch + 1.2 * f : .35); if (D > lim) { for (let k = 0; k < 3; k++) { const n = (o.p[k] - b.p[k]) / D; o.p[k] = b.p[k] + n * lim; const q = (o.v[k] - b.v[k]); o.v[k] = b.v[k] + q * .8; } D = lim; } wide += D / r;
       o.t = mix(mix(i ? .46 : .80, shrink * (1 - .80 * t), stretch), P[2], f);
-      const g = at(o.p[0], o.p[2]) + o.t * r * .62; if (g > o.p[1] && g < b.p[1] + r * .6) { o.p[1] = g; if (o.v[1] < 0) { const k = -o.v[1] * .55 / (D || 1); o.v[0] += (o.p[0] - b.p[0]) * k; o.v[2] += (o.p[2] - b.p[2]) * k; o.v[1] = 0; } } });
+      const g = at(o.p[0], o.p[2]) + o.t * r * .62; const by = (g - o.p[1]) * (1 - ease(.25, .8, (g - b.p[1]) / r)); if (by > 0) { o.p[1] += by * (1 - Math.exp(-h * 45)); if (o.v[1] < 0) { const k = -o.v[1] * .55 / (D || 1); o.v[0] += (o.p[0] - b.p[0]) * k; o.v[2] += (o.p[2] - b.p[2]) * k; o.v[1] = 0; } } });
     // what spreads out gets thinner, so it never looks like more water than it is
     const k = Math.cbrt(1 / (1 + Math.max(0, wide / N - .42) * 1.1 * (1 - f) * (1 - stretch))); for (const o of jel) o.s += (o.t * k * r - o.s) * (1 - Math.exp(-h * 14)); }
   function draw() {
-    const r = b.r, sag = b.ground ? .10 * (1 - pace) : 0, y = clamp(1 - sag + pace * .13 * Math.sin(roll * 2) + squash + Math.min(.12, Math.max(0, b.v[1]) * .012), .58, 1.4), xz = 1 / Math.sqrt(y); u.uC.value.set(b.p[0], b.p[1], b.p[2], r); u.uSq.value.set(xz, y, 0); u.uJig.value = jig; u.uIn.value = b.wet > .02 ? 1 : 0; u.uEta.value = b.eta;
+    const r = b.r, sag = .10 * firm * (1 - pace), y = clamp(1 - sag + pace * .13 * Math.sin(roll * 2) + squash + Math.min(.12, Math.max(0, b.v[1]) * .012), .58, 1.4), xz = 1 / Math.sqrt(y); u.uC.value.set(b.p[0], b.p[1], b.p[2], r); u.uSq.value.set(xz, y, 0); u.uJig.value = jig; u.uIn.value = b.wet > .02 ? 1 : 0; u.uEta.value = b.eta;
     let far = r; jel.forEach((o, i) => { const q = o.p.map((v, k) => v - b.p[k]); u.uB.value[i].set(q[0], q[1], q[2], o.s); far = Math.max(far, Math.hypot(...q) + o.s); b.sh.setXYZW(i, o.p[0], o.p[1], o.p[2], o.s * .92); });
     b.sh.needsUpdate = true; far = far * 1.45 + .1; u.uSq.value.z = far; bound.value.set(b.p[0], b.p[1], b.p[2], far); const f = Math.hypot(...b.v) || 1, l = r * .16 * Math.min(1, f / 6); u.uCore.value.set(b.p[0] + b.v[0] / f * l, b.p[1] + b.v[1] / f * l + r * .05, b.p[2] + b.v[2] / f * l, Math.max(.075, r * .22));
     let c = 0; for (const g of gobs) { if (c >= cap) break; gA.setXYZW(c, g.p[0], g.p[1], g.p[2], g.kind === 2 ? g.r * (1 - g.t / 1.1) : g.r); gB.setXYZW(c, g.v[0], g.v[1], g.v[2], c * .37); c++; } gg.instanceCount = c; gA.needsUpdate = gB.needsUpdate = true;
   }
   return Object.assign(b, { gobs, step, START, MOST, LEAST, see(v) { b.mesh.visible = v; b.meshIn.visible = v; },
-    put(x, z, vol = b.vol) { const g = at(x, z), w = near(x, z), e = w && w.h > .1 ? w.y : g < 0 ? 0 : -99; b.vol = vol; b.r = radius(vol); b.p = [x, Math.max(g + b.r + .5, e + .1), z]; b.last = [...b.p]; b.v = [0, 0, 0]; b.hug = 0; b.wall = [0, 0, 0]; path.length = 0; squash = squashV = jig = stretch = 0; surfing = false; b.surf = b.lean = 0; water.u.uWaveK.value.w = 0; calm(); draw(); } });
+    put(x, z, vol = b.vol) { const g = at(x, z), w = near(x, z), e = w && w.h > .1 ? w.y : g < 0 ? 0 : -99; b.vol = vol; b.r = radius(vol); b.p = [x, Math.max(g + b.r + .5, e + .1), z]; b.last = [...b.p]; b.v = [0, 0, 0]; b.hug = 0; b.wall = [0, 0, 0]; path.length = 0; squash = squashV = jig = stretch = 0; surfing = false; b.surf = b.lean = b.glide = 0; water.u.uWaveK.value.w = 0; calm(); draw(); } });
 }
