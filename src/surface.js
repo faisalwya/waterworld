@@ -50,7 +50,7 @@ in vec3 vN;in vec4 vC,vD;
     if(uRain>.01&&D<60.)s+=rings(p.xz)*.75*exp(-D/16.)*smoothstep(.004,.03,dep);
     vec3 Nn=normalize(vec3(-s.x,1,-s.y)),V=(uEye-p)/D;
 #ifdef WAVE
-    {float big0=sat(vC.x)*smoothstep(.15,.9,vC.z);vec2 rs=s-clamp(W.xy,-1.6,1.6);Nn=normalize(normalize(vN)-vec3(rs.x,0,rs.y)*mix(1.,.45,big0));if(!gl_FrontFacing&&dot(Nn,V)<0.)Nn=-Nn;}
+    {float big0=sat(vC.x)*smoothstep(.15,.9,vC.z);vec2 rs=s-clamp(W.xy,-1.6,1.6);Nn=normalize(normalize(vN)-vec3(rs.x,0,rs.y)*mix(1.,.45+.35*sat(uCrC.x-1.),big0));if(!gl_FrontFacing&&dot(Nn,V)<0.)Nn=-Nn;}
 #endif
     bool below=dot(V,vec3(0,1,0))<0.&&uUnder>.5;
     vec2 uv=gl_FragCoord.xy/uRes;float z0=lin(texture(tDep,uv).r),zs=lin(gl_FragCoord.z);
@@ -66,8 +66,8 @@ in vec3 vN;in vec4 vC,vD;
     float edge=smoothstep(.006,.09,dep);
 #ifdef WAVE
     float big=smoothstep(.15,.9,vC.z),tall=sat(vC.x)*big;{ // a wall of clear water: dark at its foot, and the sun comes through where it is thin
-     float front=smoothstep(.2,1.5,vC.y),thin=mix(smoothstep(.2,1.,vC.x),smoothstep(.12,.85,vC.x),front)*(1.-.62*vC.w*smoothstep(3.4,4.4,vC.y)*smoothstep(7.6,5.6,vC.y)),line=texture(tFoam,vec2(vD.y*.16,vC.y*.018+uCrC.y*.01)).b;
-     vec3 wall=mix(vec3(.004,.060,.080),vec3(.020,.200,.190),thin)*E0*1.35+vec3(.03,.40,.32)*uSun*.3183*mix(.55,1.,sh)*thin*thin*(.35+.95*pow(sat(dot(-V,uL)*.55+.45),2.))*(.72+.56*line);L=mix(L,wall,big*smoothstep(.02,.22,vC.x)*.9);
+     float front=smoothstep(.2,1.5,vC.y),thin=mix(smoothstep(.2,1.,vC.x),smoothstep(.12,.85,vC.x),front)*(1.-.62*vC.w*smoothstep(3.4,4.4,vC.y)*smoothstep(7.6,5.6,vC.y)),line=texture(tFoam,vec2(vD.y*.16,vC.y*.018+uCrC.y*.01)).b*.6+texture(tFoam,vec2(vD.y*.43,vC.y*.05-uCrC.y*.023)).b*.4;thin*=mix(.72,1.,front);
+     vec3 wall=mix(vec3(.004,.060,.080),vec3(.020,.200,.190),thin)*E0*1.35+vec3(.03,.40,.32)*uSun*.3183*mix(.55,1.,sh)*thin*thin*(.35+.95*pow(sat(dot(-V,uL)*.55+.45),2.))*(.30+1.35*smoothstep(.2,.8,line));L=mix(L,wall,big*smoothstep(.02,.22,vC.x)*.9);
      vec3 rr=refract(-V,Nn,.75);float head=0.,tail=0.;for(int i=0;i<7;i++){vec3 c=uCore[i].xyz-p;float a=clamp(dot(c,rr),0.,9.),d=length(c-rr*a),R=i==0?.32+.26*uCrC.x:(.36-.03*float(i))*(1.+.5*uCrC.x),q=uCore[i].w*exp(-a*.12);float g=exp(-d*d/(R*R)*1.6)+.22*exp(-d/R*.75);if(i==0)head+=q*g;else tail+=q*(exp(-d*d/(R*R)*1.3)*.75+.14*exp(-d/R*.7));}
      float lum=dot(E0,vec3(.3,.5,.2))*1.5+.10+.45*uNight;L+=(vec3(1.,.70,.30)*head*1.7+vec3(.20,1.,.85)*tail*.75)*lum;float near=exp(-distance(p,uCore[0].xyz)*.55)*uCore[0].w;L+=vec3(.05,.42,.38)*near*lum*.7;}
 #endif
@@ -84,13 +84,19 @@ in vec3 vN;in vec4 vC,vD;
 #ifdef WAVE
     {float t=vC.y,A=smoothstep(.25,1.,vC.z),n=texture(tFoam,p.xz/5.3).b,m=texture(tFoam,vec2(vD.y*.23,vC.y*.05+uCrC.y*.02)).b,rear=smoothstep(-.42,-.95,vD.x+.5*(n-.5)),B=uCrB.w;
      float tip=vC.w*smoothstep(1.5,2.7,t+1.8*(m-.5))*smoothstep(4.6,3.8,t+.9*(n-.5)),land=vC.w*smoothstep(.55,-.5,vD.x)*smoothstep(6.6,7.3,t+.8*(n-.5))*smoothstep(8.42,7.9,t+.45*(m-.5))*(.45+.8*m)*vD.z,rim=.55*smoothstep(-.35,.1,t+.6*(n-.5))*smoothstep(.9,.2,t)*sqrt(sat(vC.w+.3)),drag=.40*smoothstep(.56,.80,m)*smoothstep(4.2,5.,t)*smoothstep(8.,6.5,t),veil=.45*exp(-max(0.,-t)/1.3)*step(t,0.)*smoothstep(.45,.75,n);
+     // the falling water is torn into threads, clear between them, more so the bigger it is
+     float th=texture(tFoam,vec2(vD.y*.31,t*.045-uCrC.y*.03)).b*.55+texture(tFoam,vec2(vD.y*.83+.3,t*.11-uCrC.y*.05)).b*.45;tip*=mix(1.,.18+1.0*smoothstep(.36,.62,th),.45+.5*sat(uCrC.x-.6));
      fo=max(fo*(1.-.7*A*step(0.,t)*step(t,7.)),A*max(max(tip,rim),max(drag,veil)));fo=max(fo,A*land);fo=max(fo,A*max(rear,B)*smoothstep(.0,.25,vC.x)*(.22+.80*smoothstep(.30,.72,n*.55+m*.5)));}
 #endif
     fo+=smoothstep(.10,.26,a1.x*2.2*wind)*smoothstep(1.,3.,dep)*.10*wind*smoothstep(.5,2.,uSwell)*exp(-D/90.);
     if(fo>.01){vec3 f0=texture(tFoam,u0/2.9).rgb,f1=texture(tFoam,u1/2.9+.43).rgb;vec3 f=mix(f0,f1,mixw);float big=texture(tFoam,p.xz/23.).b;float pat=f.r*.62+f.g*.38*exp(-D/50.)+.19*(1.-exp(-D/50.));float cover=sat(fo*1.25+(big-.5)*.35*fo);float m=smoothstep(1.-cover,1.-cover+.42,pat+cover*.30)*sat(fo*4.);m=max(m,sat(F.w*1.15-.25)*k*(.55+.45*pat));
      // a brook tumbling downhill is torn: water shows between the white
      float tor=smoothstep(.16,.40,E.w)*(1.-fall)*k*smoothstep(1.1,.4,dep),fin=mix(texture(tFoam,u0/1.25).r,texture(tFoam,u1/1.25+.2).r,mixw);m*=mix(1.,.16+.84*smoothstep(.22,.70,fin*.62+f.r*.45),tor);
-     vec3 fc=vec3(.80,.84,.85)*(uSun*.3183*sh*sat(dot(normalize(Nn+vec3((f.r-.5)*.9,0,(f.g-.5)*.9)),uL)*.7+.3)+amb(vec3(0,1,0)))*mix(1.,.62+.5*fin,.7*sat(fo))*mix(vec3(1),vec3(.88,.77,.60),mud);L=mix(L,fc,m*.93*smoothstep(.004,.03,dep+.02*m));
+     vec3 fc=vec3(.80,.84,.85)*(uSun*.3183*sh*sat(dot(normalize(Nn+vec3((f.r-.5)*.9,0,(f.g-.5)*.9)),uL)*.7+.3)+amb(vec3(0,1,0)))*mix(1.,.62+.5*fin,.7*sat(fo))*mix(vec3(1),vec3(.88,.77,.60),mud);
+#ifdef WAVE
+     fc+=vec3(.62,.86,.82)*uSun*.3183*sh*.42*tall*(.6+.4*fin); // sun through it from behind
+#endif
+     L=mix(L,fc,m*.93*smoothstep(.004,.03,dep+.02*m));
      L+=vec3(.01,.35,.75)*uNight*m*(.05+.25*F.w)*smoothstep(1.5,.2,p.y)*.35;}
     if(fall>.01){vec2 dn=normalize(W.xy+1e-4);float n=mix(pour(p.x,p.y,D),pour(p.z+40.,p.y,D),smoothstep(.35,.65,dn.x*dn.x));float m=smoothstep(.60-.42*smoothstep(.02,.16,dep),.86-.30*smoothstep(.02,.16,dep),n);
      vec3 fc=mix(vec3(.55,.66,.67),vec3(.88,.92,.93),n)*(uSun*.3183*sh*sat(dot(normalize(vec3(-W.x,.8,-W.y)),uL)*.6+.4)+amb(normalize(vec3(-W.x,.8,-W.y))));fc*=mix(1.,.55+.55*n,sat(uRain*2.))*mix(vec3(1),vec3(.88,.77,.60),mud);L=mix(L,fc,m*fall*.92);}
