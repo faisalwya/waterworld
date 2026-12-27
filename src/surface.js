@@ -5,6 +5,7 @@ import { common, quad } from './light.js';
 import { landGLSL, stuffGLSL, patches } from './ground.js';
 import { swellGLSL, humpGLSL } from './water.js';
 import { makeWake, wakeGLSL } from './wake.js';
+import { makeStir, stirGLSL } from './stir.js';
 import { crestGLSL, crestU, makeCrest } from './crest.js';
 
 // falling water and spray thin out where they would hide what you are following
@@ -14,13 +15,13 @@ float lin(float d){return uNF.x*uNF.y/(uNF.y-d*(uNF.y-uNF.x));}
 vec3 worldAt(vec2 u,float d){vec4 q=uInv*vec4(vec3(u,d)*2.-1.,1);return q.xyz/q.w;}`;
 
 export function makeSurface({ U, info, ground, water, solid, tex, scene, phone, R, draw }) {
-  const wake = makeWake({ U, water, draw, R, phone });
+  const stir = makeStir(U), wake = makeWake({ U, water, draw, R, phone });
   Object.assign(U, crestU, { uWave: water.u.uWave, uWaveK: water.u.uWaveK, uSw: water.u.uSw, uSwell: water.u.uSwell, tA: { value: water.tiles[0].rt.texture }, tC: { value: water.tiles[1].rt.texture }, tFoam: { value: tex.foam }, tCol: { value: null }, tDep: { value: null }, uVP: { value: new THREE.Matrix4() }, uInv: { value: new THREE.Matrix4() }, uRes: { value: new THREE.Vector2() }, uNF: { value: new THREE.Vector2() }, uFlow: { value: 1 }, uWind: { value: 1 }, uUnder: { value: 0 } });
   const N = info.n, at = (x, z) => solid[Math.min(N - 1, Math.max(0, Math.floor((z + 256) * 2))) * N + Math.min(N - 1, Math.max(0, Math.floor((x + 256) * 2)))];
   const g = patches(phone), mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: U, side: THREE.DoubleSide, vertexShader: `${ground.landVS}${swellGLSL}${humpGLSL}${wakeGLSL}uniform sampler2D tA,tC;uniform float uWind;out float vK;
    void main(){vec2 w=place();float k=inner(w),D=distance(w,uEye.xz);float y=0.,o=1.,dep=9.;if(k<1.){float f=farH(w);float s=smoothstep(-.3,-7.,f);y=swell(w).x*s+hump(w)+wake(w).x*s;o=s;dep=-f;}if(k>0.){vec4 e=surf(w);y=mix(y,e.x+.26*smoothstep(.8,2.2,e.w)*smoothstep(.012,.06,e.y)*smoothstep(12.,7.,e.w),k);o=mix(o,textureLod(tCov,NUV(w),0.).b*smoothstep(.15,1.6,e.y),k);}
     y+=(textureLod(tA,w/67.,D/90.).x*2.2*exp(-D/500.)+textureLod(tC,w/11.3,D/14.).x*exp(-D/40.)*.8)*o*uWind;vK=o;vP=vec3(w.x,y,w.y);gl_Position=projectionMatrix*viewMatrix*vec4(vP,1);}`,
-    fragmentShader: `${common}${landGLSL}${stuffGLSL}${swellGLSL}${humpGLSL}${wakeGLSL}${sceneGLSL}${crestGLSL}uniform sampler2D tA,tC,tFoam;uniform float uWind;in vec3 vP;in float vK;out vec4 o;
+    fragmentShader: `${common}${landGLSL}${stuffGLSL}${swellGLSL}${humpGLSL}${wakeGLSL}${sceneGLSL}${crestGLSL}uniform vec4 uYou;${stirGLSL}uniform sampler2D tA,tC,tFoam;uniform float uWind;in vec3 vP;in float vK;out vec4 o;
 #ifdef WAVE
 in vec3 vN;in vec4 vC,vD;
 #endif
@@ -46,10 +47,11 @@ in vec3 vN;in vec4 vC,vD;
     }vec2 v=W.zw;float sp=length(v),wind=mix(1.,cov.b,k)*uWind;
     // slope: the simulated surface, the wind's ripples, and wrinkles dragged along by the current
     vec4 wk=vec4(0);vec2 s=clamp(W.xy,-1.6,1.6);if(k<1.){vec2 g=swell(p.xz).yz*smoothstep(-.3,-7.,-dep);if(D<90.){const vec2 e=vec2(.45,0);wk=wake(p.xz);g+=vec2(wake(p.xz+e).x-wake(p.xz-e).x+hump(p.xz+e)-hump(p.xz-e),wake(p.xz+e.yx).x-wake(p.xz-e.yx).x+hump(p.xz+e.yx)-hump(p.xz-e.yx))/.9;}s=mix(g,s,k);}float far=exp(-D/900.);
+    vec4 yo=vec4(0);if(D<60.){yo=stir(p.xz,D)*smoothstep(.02,.4,dep);wind*=1.-yo.w;} // yours
     vec3 a1=texture(tA,p.xz/67.).xyz,c1=texture(tC,p.xz/11.3).xyz,c2=texture(tC,vec2(p.z,-p.x)/4.1+.37).xyz;s+=(a1.yz*2.2*far+c1.yz*.95+vec2(-c2.z,c2.y)*.35)*(.10+.90*wind)*smoothstep(.02,.5,dep);
     float ph=fract(uTime*.55),q0=ph,q1=fract(ph+.5),mixw=abs(1.-2.*ph);vec2 u0=p.xz-v*(q0-.5)*1.8,u1=p.xz-v*(q1-.5)*1.8;float run=sat(sp*.65)*smoothstep(.01,.08,dep);
     if(run>.01&&D<220.){vec2 r0=texture(tC,u0/3.4).yz+.6*texture(tC,u0/1.17+.5).yz,r1=texture(tC,u1/3.4+.31).yz+.6*texture(tC,u1/1.17+.7).yz;s+=mix(r0,r1,mixw)*run*1.15*exp(-D/120.);}
-    if(uRain>.01&&D<60.)s+=rings(p.xz)*.75*exp(-D/16.)*smoothstep(.004,.03,dep);
+    s+=yo.xy;if(uRain>.01&&D<60.)s+=rings(p.xz)*.75*exp(-D/16.)*smoothstep(.004,.03,dep);
     vec3 Nn=normalize(vec3(-s.x,1,-s.y)),V=(uEye-p)/D;
 #ifdef WAVE
     {float big0=sat(vC.x)*smoothstep(.15,.9,vC.z);vec2 rs=s-clamp(W.xy,-1.6,1.6);Nn=normalize(normalize(vN)-vec3(rs.x,0,rs.y)*mix(1.,.45+.35*sat(uCrC.x-1.),big0));if(!gl_FrontFacing&&dot(Nn,V)<0.)Nn=-Nn;}
@@ -82,7 +84,7 @@ in vec3 vN;in vec4 vC,vD;
     float rough=clamp(.07+(1.-exp(-D/260.))*.20*(.4+.6*wind)+.05*wind+run*.09+uRain*.07,.06,.38);float fr=.02+.98*pow(1.-nv,5.)*(1.-rough*.9);fr*=edge;vec3 rd=reflect(-V,normalize(mix(Nn,vec3(0,1,0),.72*smoothstep(40.,260.,D))));rd.y=abs(rd.y)+.004;rd=normalize(rd);vec3 M=SKYONLY fr<=.024+.022*ign(gl_FragCoord.yx)?skyAt(rd,rough*5.):mirror(p+vec3(0,.03,0),rd,rough); // looking steeply down there is next to nothing to see in the mirror
     L=mix(L,M,fr);{vec3 H=normalize(uL+V);float a=max(rough*rough,.006),nh=sat(dot(Nn,H));L+=uSun*sat(dot(Nn,uL))*min(D_GGX(nh,a),160.)*(.02+.98*pow(1.-sat(dot(V,H)),5.))*.25/max(.08,nv)*sh*edge*(1.-smoothstep(.10,.40,uRain));}
     // foam: laces that stretch with the flow, thinning as it ages
-    float fall=smoothstep(.75,1.9,E.w)*k*smoothstep(.008,.05,dep);float fo=F.x*k;if(k<1.){float f=-dep;fo=mix(wk.z*.85+(D<160.?smoothstep(1.3,.05,thick+.5*(vn(p.xz*1.3+uTime*.25)-.5)+.35*sin(uTime*1.1+vn(p.xz*.4)*7.))*.75*exp(-D/90.)*smoothstep(.4,1.5,dep):0.)+smoothstep(-1.5,-.2,f)*(.35+.4*sin(f*2.+uTime*.8+4.*vn(p.xz*.05)))+smoothstep(.70,1.25,a1.x*3.+swell(p.xz).x*1.1)*.26,fo,k);}
+    float fall=smoothstep(.75,1.9,E.w)*k*smoothstep(.008,.05,dep);if(p.y<2.&&dep>1.)fall*=smoothstep(3.,8.,distance(p.xz,uYou.xz)+(uYou.w>0.?0.:9.)); /* the hill of water you push is no waterfall */float fo=F.x*k;if(k<1.){float f=-dep;fo=mix(wk.z*.85+(D<160.?smoothstep(1.3,.05,thick+.5*(vn(p.xz*1.3+uTime*.25)-.5)+.35*sin(uTime*1.1+vn(p.xz*.4)*7.))*.75*exp(-D/90.)*smoothstep(.4,1.5,dep):0.)+smoothstep(-1.5,-.2,f)*(.35+.4*sin(f*2.+uTime*.8+4.*vn(p.xz*.05)))+smoothstep(.70,1.25,a1.x*3.+swell(p.xz).x*1.1)*.26,fo,k);}fo=max(fo,yo.z);
 #ifdef WAVE
     {float t=vC.y,A=smoothstep(.25,1.,vC.z),n=texture(tFoam,p.xz/5.3).b,m=texture(tFoam,vec2(vD.y*.23,vC.y*.05+uCrC.y*.02)).b,rear=smoothstep(-.42,-.95,vD.x+.5*(n-.5)),B=uCrB.w;rear*=vC.w;
      float tip=vC.w*smoothstep(.2,2.4,t+2.2*(m-.5))*smoothstep(4.6,3.8,t+.9*(n-.5)),land=vC.w*smoothstep(-1.,-.4,vD.x)*smoothstep(6.6,7.3,t+.8*(n-.5))*smoothstep(8.42+.5*sat(uCrC.x-1.),7.9+.2*sat(uCrC.x-1.),t+.45*(m-.5))*(.45+.8*m)*vD.z,rim=.55*smoothstep(-.35,.1,t+.6*(n-.5))*smoothstep(.9,.2,t)*sqrt(sat(vC.w+.3)),drag=.40*smoothstep(.56,.80,m)*smoothstep(4.2,5.,t)*smoothstep(8.,6.5,t),veil=.45*exp(-max(0.,-t)/1.3)*step(t,0.)*smoothstep(.45,.75,n);
@@ -102,6 +104,8 @@ in vec3 vN;in vec4 vC,vD;
      L+=vec3(.01,.35,.75)*uNight*m*(.05+.25*F.w)*smoothstep(1.5,.2,p.y)*.35;}
     if(fall>.01){vec2 dn=normalize(W.xy+1e-4);float n=mix(pour(p.x,p.y,D),pour(p.z+40.,p.y,D),smoothstep(.35,.65,dn.x*dn.x));float m=smoothstep(.60-.42*smoothstep(.02,.16,dep),.86-.30*smoothstep(.02,.16,dep),n);
      vec3 fc=mix(vec3(.55,.66,.67),vec3(.88,.92,.93),n)*(uSun*.3183*sh*sat(dot(normalize(vec3(-W.x,.8,-W.y)),uL)*.6+.4)+amb(normalize(vec3(-W.x,.8,-W.y))));fc*=mix(1.,.55+.55*n,sat(uRain*2.))*mix(vec3(1),vec3(.88,.77,.60),mud);L=mix(L,fc,m*fall*.92);}
+    L*=1.+clamp(-dot(yo.xy,normalize(uL.xz+V.xz*.6+1e-3))*.75,-.34,.8); // ripples gather the light and spread it
+    if(D<70.)L+=vec3(1.,.74,.38)*cue(p.xz,D)*(dot(E0,vec3(.3,.5,.2))*1.1+.12+.2*uNight)*smoothstep(.6,1.4,dep);
     L=air(L,p);vec3 raw=texture(tCol,uv).rgb;o=vec4(mix(raw,L,smoothstep(.006,.035,dep+(1.-k))),1);}` });
   const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = 1; scene.add(mesh);
 
@@ -149,5 +153,5 @@ in vec3 vN;in vec4 vC,vD;
 
   // far land never carries water, so those squares are left out
   const reach = (X, Z, s) => { const r = ground.range(X, Z, s); return [Math.min(r[0], 0), Math.max(Math.min(r[1], 70), 3)]; }, dry = (X, Z, s) => (X >= 256 || Z >= 256 || X + s <= -256 || Z + s <= -256) && ground.range(X, Z, s)[0] > 1;
-  return { lip, pool, spots, mesh, crest, aim(eye, fr) { g.pick(eye, fr, reach, dry); }, wake, petals(dt) { pu.tP.value = pet[0].texture; pu.uDt.value = Math.min(dt, .05); draw(move, pet[1]); pet.reverse(); pu.tP.value = pet[0].texture; pu.uFirst.value = 0; } };
+  return { lip, pool, spots, mesh, crest, aim(eye, fr) { g.pick(eye, fr, reach, dry); }, wake, stir, petals(dt) { pu.tP.value = pet[0].texture; pu.uDt.value = Math.min(dt, .05); draw(move, pet[1]); pet.reverse(); pu.tP.value = pet[0].texture; pu.uFirst.value = 0; } };
 }
