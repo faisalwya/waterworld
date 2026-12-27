@@ -23,6 +23,7 @@ Open `index.html` through any web server (for example `python3 -m http.server`).
 | `src/drift.js` | Floating logs, which the water carries and which hold the water back in turn, and the walled-up spring |
 | `src/weather.js` | Rain, wet ground, and the flood that follows late |
 | `src/main.js` | The frame, the camera that follows the blob, flying, controls |
+| `src/pad.js` | A game controller: sticks, buttons, trembling, and going through the settings with it |
 | `tools/` | Python and C that made the land, rocks, plants and the river's settled state |
 
 Water enters at the river's head, and also at the freed spring, the hillside brooks and as rain when those run. It leaves to the open sea, and a little soaks into dry ground. Everything between follows from the ground.
