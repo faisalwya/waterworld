@@ -40,9 +40,9 @@ Water enters at the river's head, and also at the freed spring, the hillside bro
 
 ## Playing
 
-You are one body of water that never changes shape by swapping: a round drop at rest, drawn out along its own path as it speeds up (`src/ribbon.js`). Moving is a trade between weight and speed (`flow` in `src/blob.js`). Where the water is deep enough, hold Space and you are heavy: you plunge and drive yourself faster under it. Let go and you rise and leave the water as fast as you swam. Going down gives speed, going up takes it, a dive held on the way in is clean and gains a little, and a flat fall slaps and loses some. The foot of a step or a cliff turns you up it, the lip turns you forward again (`tip`), and falling water helps you climb.
+You are one body of water that never changes shape by swapping: a round drop at rest, drawn out along its own path as it speeds up (`src/ribbon.js`). Moving is a trade between weight and speed (`flow` in `src/blob.js`). Two buttons, and each does what it says wherever you are. **Dive** (Shift or C) is down: where the water is deep enough you are heavy, plunge and drive yourself faster under it, and letting go curves you back to the top. **Jump** (Space) is up, at once: out of the water it throws you higher the faster you go and the deeper you start (`leap`), and the speed of a dive goes with you. Press it just as you touch down and you skip on, faster each time. Hold dive as you fall and you go in clean. The foot of a step or a cliff turns you up it, the lip turns you forward again (`tip`), and falling water helps you climb.
 
-Anywhere else, on land or in water less than about a metre deep, Space is a plain jump, higher if you hold it.
+On land, or in water less than about a metre deep, Space is a plain jump, higher if you hold it.
 
 Push against rock too steep to walk and you grip it and flow over it (`grab` and `cling`). Forward is always up the face you look at, whichever way it leans, over ledges and round corners. Speed you arrive with carries you on up, falling water helps, letting go of the keys lets you ooze down, and Space throws you off. You leave a wet trail.
 
