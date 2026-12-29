@@ -14,7 +14,8 @@ Open `index.html` through any web server (for example `python3 -m http.server`).
 | `src/crest.js` | The wave you turn into when you surf: its edge, curl and the light inside |
 | `src/surface.js` | How water looks: refraction, colour with depth, reflections, foam, the great fall, spray, drifting petals |
 | `src/wake.js` | Rings and foam round you in the open sea, past the edge of the live water |
-| `src/reef.js` | Under the sea: weed, corals and shoals of fish that part as you come |
+| `src/reef.js` | What grows under the sea: weed and corals |
+| `src/life.js` | What moves: shoals that take fright all through, and join you if you swim gently; jellyfish that tumble in your wake and pass a light along, brightest at night; crabs that dig in when rushed and wave when you keep still |
 | `src/rock.js` | The big rocks as you feel them: their true shape, for climbing, for swimming through and for the camera |
 | `src/ground.js` | Terrain, sand, travertine and the carved limestone |
 | `src/forest.js` | Eleven kinds of plant, from flowering trees to hanging vines, and grass |
