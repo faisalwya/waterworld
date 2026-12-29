@@ -8,7 +8,7 @@ Open `index.html` through any web server (for example `python3 -m http.server`).
 
 | File | What it does |
 |---|---|
-| `src/water.js` | The live water: a shallow-water simulation of the whole 512 m valley, a cell every 50 cm, on the graphics card. Also wind ripples and the light they focus on the bed |
+| `src/water.js` | The live water: a shallow-water simulation of the whole 512 m valley, a cell every 50 cm, on the graphics card. Also wind ripples and the light they focus on the bed. `near` and `level` include the wind's chop (`chop`), so the water that is drawn is the water that carries you |
 | `src/geyser.js` | The column of water a geyser throws up |
 | `src/ribbon.js` | How you look: the skin of water drawn along your path, and the light in it |
 | `src/crest.js` | The wave you turn into when you surf: its edge, curl and the light inside |
@@ -23,7 +23,8 @@ Open `index.html` through any web server (for example `python3 -m http.server`).
 | `src/drift.js` | Floating logs, which the water carries and which hold the water back in turn, and the walled-up spring |
 | `src/weather.js` | Rain, wet ground, and the flood that follows late |
 | `src/main.js` | The frame, the camera that follows the blob, flying, controls |
-| `src/stir.js` | The skin of the water around you: ripples at the nose, a wake that bends with your turn, rings from drops, and the closing circle |
+| `src/stir.js` | The skin of the water around you: a ship's wake when slow, a planing hollow and torn white water when fast, rings from drops, and ripples that close in where you will land |
+| `src/sheet.js` | The thin sheets of water a fast nose throws to either side |
 | `src/pad.js` | A game controller: sticks, buttons, trembling, and going through the settings with it |
 | `tools/` | Python and C that made the land, rocks, plants and the river's settled state |
 
@@ -41,7 +42,7 @@ Water enters at the river's head, and also at the freed spring, the hillside bro
 
 ## Playing
 
-You are one body of water that never changes shape by swapping: a round drop at rest, drawn out along its own path as it speeds up (`src/ribbon.js`). Moving is a trade between weight and speed (`flow` in `src/blob.js`). Three buttons, and each does what it says wherever you are. **Dive** (C) is down: where the water is deep enough you are heavy, plunge and drive yourself faster under it, and letting go curves you back to the top. **Jump** (Space) is up, at once: out of the water it throws you higher the faster you go and the deeper you start (`leap`), and the speed of a dive goes with you. Press it as you touch down, when the circle on the water closes (`fall`, `cue`), and you skip on, faster each time. Within .075 s it is a true skip: higher, faster, a clearer note, and it stores twice as much light (`b.spark`). Four or five true skips fill you, and the next jump from below lets it all go, some 20 m up. Hold dive as you fall and you go in clean. **Boost** (Shift) is on: a shove, then a much faster cruise on or under the water for as long as you hold it (`b.rush`), paid for with a wider turn. With no direction given it goes where you look. It lifts the most a skip can build to, and does nothing on dry land. The foot of a step or a cliff turns you up it, the lip turns you forward again (`tip`), and falling water helps you climb.
+You are one body of water that never changes shape by swapping: a round drop at rest, drawn out along its own path as it speeds up (`src/ribbon.js`). Moving is a trade between weight and speed (`flow` in `src/blob.js`). Three buttons, and each does what it says wherever you are. **Dive** (C) is down: where the water is deep enough you are heavy, plunge and drive yourself faster under it, and letting go curves you back to the top. **Jump** (Space) is up, at once: out of the water it throws you higher the faster you go and the deeper you start (`leap`), and the speed of a dive goes with you. Press it as you touch down, when the ripples in the water have drawn in to the spot (`fall`, `uCue`), and you skip on, faster each time. Within .075 s it is a true skip: higher, faster, a clearer note, and it stores twice as much light (`b.spark`). Four or five true skips fill you, and the next jump from below lets it all go, some 20 m up. Hold dive as you fall and you go in clean. **Boost** (Shift) is on: a shove, then a much faster cruise on or under the water for as long as you hold it (`b.rush`), paid for with a wider turn. With no direction given it goes where you look. It lifts the most a skip can build to, and does nothing on dry land. The foot of a step or a cliff turns you up it, the lip turns you forward again (`tip`), and falling water helps you climb.
 
 On land, or in water less than about a metre deep, Space is a plain jump, higher if you hold it.
 

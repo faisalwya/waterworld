@@ -23,9 +23,10 @@ const float E=1e-3;`;
 
 export const NP = 80; // places whose depth and speed can be read back at once
 
+const ease = v => { const t = Math.min(1, Math.max(0, v)); return t * t * (3 - 2 * t); };
 export class Water {
   constructor(R, draw, info, solid, depth, stream, phone) {
-    this.R = R; this.draw = draw; const n = this.n = info.n, dx = this.dx = info.size / n; this.rate = phone ? 60 : 80; this.dt = 1 / this.rate; this.t = 0; this.info = info;
+    this.R = R; this.draw = draw; const n = this.n = info.n, dx = this.dx = info.size / n; this.rate = phone ? 60 : 80; this.dt = 1 / this.rate; this.t = 0; this.info = info; this.bare = null; this.you = [0, 0]; this.gust = () => 1;
     const F = THREE.FloatType, HF = THREE.HalfFloatType, NN = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false };
     const a = new Float32Array(n * n * 4), b = new Float32Array(n * n * 4); for (let k = 0; k < n * n; k++) { a[k * 4] = depth[k]; a[k * 4 + 1] = stream[k * 2]; a[k * 4 + 2] = stream[k * 2 + 1]; b[k * 4] = solid[k]; }
     const tex = d => { const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat, F); t.needsUpdate = true; return t; }; this.start = tex(a); this.bed = tex(b);
@@ -117,9 +118,13 @@ export class Water {
 
   scan(x, z) { if (this.nearBusy) return; const m = this.nearN, c = v => Math.min(this.n - m, Math.max(0, Math.round((v / this.dx + this.n / 2) - m / 2))), i = c(x), j = c(z); this.nearBusy = true; this.u.uAt.value.set(i, j); this.u.tS.value = this.s[0].texture; this.draw(this.nearM, this.nearT); this.R.readRenderTargetPixelsAsync(this.nearT, 0, 0, m, m, this.nearB).then(() => { [this.nearA, this.nearB] = [this.nearB, this.nearA]; this.nearAt = [i, j]; this.nearOK = true; this.nearBusy = false; }, () => { this.nearBusy = false; }); }
   // depth h, current x z and surface height y at a place, or null where it has not been read
-  near(x, z) { if (!this.nearOK) return null; const m = this.nearN, u = x / this.dx + this.n / 2 - .5 - this.nearAt[0], v = z / this.dx + this.n / 2 - .5 - this.nearAt[1], i = Math.floor(u), j = Math.floor(v); if (i < 0 || j < 0 || i > m - 2 || j > m - 2) return null; const a = this.nearA, f = u - i, g = v - j; let h = 0, cx = 0, cz = 0, y = 0, q = 0; for (let k = 0; k < 4; k++) { const e = ((j + (k >> 1)) * m + i + (k & 1)) * 4, w = (k & 1 ? f : 1 - f) * (k >> 1 ? g : 1 - g); if (a[e] < .004) continue; h += a[e] * w; cx += a[e + 1] * w; cz += a[e + 2] * w; y += a[e + 3] * w; q += w; } return q > .01 ? { h, x: cx / q, z: cz / q, y: y / q } : { h: 0, x: 0, z: 0, y: -99 }; }
+  near(x, z, soon) { if (!this.nearOK) return null; const m = this.nearN, u = x / this.dx + this.n / 2 - .5 - this.nearAt[0], v = z / this.dx + this.n / 2 - .5 - this.nearAt[1], i = Math.floor(u), j = Math.floor(v); if (i < 0 || j < 0 || i > m - 2 || j > m - 2) return null; const a = this.nearA, f = u - i, g = v - j; let h = 0, cx = 0, cz = 0, y = 0, q = 0; for (let k = 0; k < 4; k++) { const e = ((j + (k >> 1)) * m + i + (k & 1)) * 4, w = (k & 1 ? f : 1 - f) * (k >> 1 ? g : 1 - g); if (a[e] < .004) continue; h += a[e] * w; cx += a[e + 1] * w; cz += a[e + 2] * w; y += a[e + 3] * w; q += w; } return q > .01 ? { h, x: cx / q, z: cz / q, y: y / q + this.chop(x, z, soon) * this.open(x, z) * ease((h - .15) / 1.45) } : { h: 0, x: 0, z: 0, y: -99 }; }
+  // the wind's own waves, too fine for the simulation, just as the surface is drawn with them: what you see is what carries you.
+  // 'soon' asks how it will stand in so many seconds, when you are there
+  chop(x, z, soon) { const g = this.tiles[0], k = 2 * Math.PI / g.L; let y = 0; for (const w of g.w) y += w.a * Math.sin(k * (w.x * x + w.z * z) - w.w * (this.t + (soon || 0)) - w.p); return y * 2.2 * this.gust() * (soon !== undefined ? .35 : .35 + .65 * ease((Math.hypot(x - this.you[0], z - this.you[1]) - 7) / 21)); }
+  open(x, z) { const c = v => Math.min(1023, Math.max(0, Math.floor((v / 512 + .5) * 1024))); return this.bare ? this.bare[c(z) * 1024 + c(x)] / 255 : 0; }
   // how high the open sea stands at a place over a bed f, past the edge of the simulation
-  level(x, z, f) { let y = 0; for (const w of this.u.uSw.value) y += Math.sin(w.x * x + w.y * z - w.z) * w.w; const t = Math.min(1, Math.max(0, (-.3 - f) / 6.7)); y *= this.u.uSwell.value * t * t * (3 - 2 * t); const K = this.u.uWaveK.value, W = this.u.uWave.value; if (K.w > 0) { const ex = x - W.x, ez = z - W.y; let al = (ex * W.z + ez * W.w) / K.y; const la = (-ex * W.w + ez * W.z) / K.z; al *= al > 0 ? 1.35 : .8; y += K.x * Math.exp(-al * al - la * la) * Math.min(1, K.w / 8); } return y; }
+  level(x, z, f, soon) { let y = 0; for (const w of this.u.uSw.value) y += Math.sin(w.x * x + w.y * z - w.z) * w.w; const t = Math.min(1, Math.max(0, (-.3 - f) / 6.7)); y = (y * this.u.uSwell.value + this.chop(x, z, soon)) * t * t * (3 - 2 * t); const K = this.u.uWaveK.value, W = this.u.uWave.value; if (K.w > 0) { const ex = x - W.x, ez = z - W.y; let al = (ex * W.z + ez * W.w) / K.y; const la = (-ex * W.w + ez * W.z) / K.z; al *= al > 0 ? 1.35 : .8; y += K.x * Math.exp(-al * al - la * la) * Math.min(1, K.w / 8); } return y; }
   // hands water to the valley, or takes it. What cannot go in one frame waits for the next, so none is lost
   give(x, z, r, v) { const g = this.gifts.find(g => Math.sign(g[3]) === Math.sign(v) && Math.hypot(g[0] - x, g[1] - z) < .35); if (g) { g[3] += v; g[2] = Math.max(g[2], r); } else this.gifts.push([x, z, r, v]); }
 

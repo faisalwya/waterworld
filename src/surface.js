@@ -5,7 +5,7 @@ import { common, quad } from './light.js';
 import { landGLSL, stuffGLSL, patches } from './ground.js';
 import { swellGLSL, humpGLSL } from './water.js';
 import { makeWake, wakeGLSL } from './wake.js';
-import { makeStir, stirGLSL } from './stir.js';
+import { makeStir, stirGLSL, hullGLSL, lullGLSL } from './stir.js';
 import { crestGLSL, crestU, makeCrest } from './crest.js';
 
 // falling water and spray thin out where they would hide what you are following
@@ -18,9 +18,9 @@ export function makeSurface({ U, info, ground, water, solid, tex, scene, phone, 
   const stir = makeStir(U), wake = makeWake({ U, water, draw, R, phone });
   Object.assign(U, crestU, { uWave: water.u.uWave, uWaveK: water.u.uWaveK, uSw: water.u.uSw, uSwell: water.u.uSwell, tA: { value: water.tiles[0].rt.texture }, tC: { value: water.tiles[1].rt.texture }, tFoam: { value: tex.foam }, tCol: { value: null }, tDep: { value: null }, uVP: { value: new THREE.Matrix4() }, uInv: { value: new THREE.Matrix4() }, uRes: { value: new THREE.Vector2() }, uNF: { value: new THREE.Vector2() }, uFlow: { value: 1 }, uWind: { value: 1 }, uUnder: { value: 0 } });
   const N = info.n, at = (x, z) => solid[Math.min(N - 1, Math.max(0, Math.floor((z + 256) * 2))) * N + Math.min(N - 1, Math.max(0, Math.floor((x + 256) * 2)))];
-  const g = patches(phone), mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: U, side: THREE.DoubleSide, vertexShader: `${ground.landVS}${swellGLSL}${humpGLSL}${wakeGLSL}uniform sampler2D tA,tC;uniform float uWind;out float vK;
+  const g = patches(phone), mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: U, side: THREE.DoubleSide, vertexShader: `${ground.landVS}${swellGLSL}${humpGLSL}${wakeGLSL}uniform vec4 uYou;${lullGLSL}${hullGLSL}uniform sampler2D tA,tC;uniform float uWind;out float vK;
    void main(){vec2 w=place();float k=inner(w),D=distance(w,uEye.xz);float y=0.,o=1.,dep=9.;if(k<1.){float f=farH(w);float s=smoothstep(-.3,-7.,f);y=swell(w).x*s+hump(w)+wake(w).x*s;o=s;dep=-f;}if(k>0.){vec4 e=surf(w);y=mix(y,e.x+.26*smoothstep(.8,2.2,e.w)*smoothstep(.012,.06,e.y)*smoothstep(12.,7.,e.w),k);o=mix(o,textureLod(tCov,NUV(w),0.).b*smoothstep(.15,1.6,e.y),k);}
-    y+=(textureLod(tA,w/67.,D/90.).x*2.2*exp(-D/500.)+textureLod(tC,w/11.3,D/14.).x*exp(-D/40.)*.8)*o*uWind;vK=o;vP=vec3(w.x,y,w.y);gl_Position=projectionMatrix*viewMatrix*vec4(vP,1);}`,
+    y+=(textureLod(tA,w/67.,D/90.).x*2.2*exp(-D/500.)+textureLod(tC,w/11.3,D/14.).x*exp(-D/40.)*.8)*o*uWind*lull(w)+(D<60.?hull(w)*o*.8:0.);vK=o;vP=vec3(w.x,y,w.y);gl_Position=projectionMatrix*viewMatrix*vec4(vP,1);}`,
     fragmentShader: `${common}${landGLSL}${stuffGLSL}${swellGLSL}${humpGLSL}${wakeGLSL}${sceneGLSL}${crestGLSL}uniform vec4 uYou;${stirGLSL}uniform sampler2D tA,tC,tFoam;uniform float uWind;in vec3 vP;in float vK;out vec4 o;
 #ifdef WAVE
 in vec3 vN;in vec4 vC,vD;
@@ -84,7 +84,7 @@ in vec3 vN;in vec4 vC,vD;
     float rough=clamp(.07+(1.-exp(-D/260.))*.20*(.4+.6*wind)+.05*wind+run*.09+uRain*.07,.06,.38);float fr=.02+.98*pow(1.-nv,5.)*(1.-rough*.9);fr*=edge;vec3 rd=reflect(-V,normalize(mix(Nn,vec3(0,1,0),.72*smoothstep(40.,260.,D))));rd.y=abs(rd.y)+.004;rd=normalize(rd);vec3 M=SKYONLY fr<=.024+.022*ign(gl_FragCoord.yx)?skyAt(rd,rough*5.):mirror(p+vec3(0,.03,0),rd,rough); // looking steeply down there is next to nothing to see in the mirror
     L=mix(L,M,fr);{vec3 H=normalize(uL+V);float a=max(rough*rough,.006),nh=sat(dot(Nn,H));L+=uSun*sat(dot(Nn,uL))*min(D_GGX(nh,a),160.)*(.02+.98*pow(1.-sat(dot(V,H)),5.))*.25/max(.08,nv)*sh*edge*(1.-smoothstep(.10,.40,uRain));}
     // foam: laces that stretch with the flow, thinning as it ages
-    float fall=smoothstep(.75,1.9,E.w)*k*smoothstep(.008,.05,dep);if(p.y<2.&&dep>1.)fall*=smoothstep(3.,8.,distance(p.xz,uYou.xz)+(uYou.w>0.?0.:9.)); /* the hill of water you push is no waterfall */float fo=F.x*k;if(k<1.){float f=-dep;fo=mix(wk.z*.85+(D<160.?smoothstep(1.3,.05,thick+.5*(vn(p.xz*1.3+uTime*.25)-.5)+.35*sin(uTime*1.1+vn(p.xz*.4)*7.))*.75*exp(-D/90.)*smoothstep(.4,1.5,dep):0.)+smoothstep(-1.5,-.2,f)*(.35+.4*sin(f*2.+uTime*.8+4.*vn(p.xz*.05)))+smoothstep(.70,1.25,a1.x*3.+swell(p.xz).x*1.1)*.26,fo,k);}fo=max(fo,yo.z);
+    float fall=smoothstep(.75,1.9,E.w)*k*smoothstep(.008,.05,dep);if(p.y<2.&&dep>1.)fall*=smoothstep(3.,8.,distance(p.xz,uYou.xz)+(uYou.w>0.?0.:9.)); /* the hill of water you push is no waterfall */float fo=F.x*k*(1.-.8*(1.-uPlane)*uGo.w*smoothstep(9.,4.,distance(p.xz,uYou.xz-vec3(uGo.x,0,uGo.y).xz*3.))); /* a slow swimmer beats little air into the water */if(k<1.){float f=-dep;fo=mix(wk.z*.85+(D<160.?smoothstep(1.3,.05,thick+.5*(vn(p.xz*1.3+uTime*.25)-.5)+.35*sin(uTime*1.1+vn(p.xz*.4)*7.))*.75*exp(-D/90.)*smoothstep(.4,1.5,dep):0.)+smoothstep(-1.5,-.2,f)*(.35+.4*sin(f*2.+uTime*.8+4.*vn(p.xz*.05)))+smoothstep(.70,1.25,a1.x*3.+swell(p.xz).x*1.1)*.26,fo,k);}fo=max(fo,yo.z);
 #ifdef WAVE
     {float t=vC.y,A=smoothstep(.25,1.,vC.z),n=texture(tFoam,p.xz/5.3).b,m=texture(tFoam,vec2(vD.y*.23,vC.y*.05+uCrC.y*.02)).b,rear=smoothstep(-.42,-.95,vD.x+.5*(n-.5)),B=uCrB.w;rear*=vC.w;
      float tip=vC.w*smoothstep(.2,2.4,t+2.2*(m-.5))*smoothstep(4.6,3.8,t+.9*(n-.5)),land=vC.w*smoothstep(-1.,-.4,vD.x)*smoothstep(6.6,7.3,t+.8*(n-.5))*smoothstep(8.42+.5*sat(uCrC.x-1.),7.9+.2*sat(uCrC.x-1.),t+.45*(m-.5))*(.45+.8*m)*vD.z,rim=.55*smoothstep(-.35,.1,t+.6*(n-.5))*smoothstep(.9,.2,t)*sqrt(sat(vC.w+.3)),drag=.40*smoothstep(.56,.80,m)*smoothstep(4.2,5.,t)*smoothstep(8.,6.5,t),veil=.45*exp(-max(0.,-t)/1.3)*step(t,0.)*smoothstep(.45,.75,n);
@@ -105,7 +105,6 @@ in vec3 vN;in vec4 vC,vD;
     if(fall>.01){vec2 dn=normalize(W.xy+1e-4);float n=mix(pour(p.x,p.y,D),pour(p.z+40.,p.y,D),smoothstep(.35,.65,dn.x*dn.x));float m=smoothstep(.60-.42*smoothstep(.02,.16,dep),.86-.30*smoothstep(.02,.16,dep),n);
      vec3 fc=mix(vec3(.55,.66,.67),vec3(.88,.92,.93),n)*(uSun*.3183*sh*sat(dot(normalize(vec3(-W.x,.8,-W.y)),uL)*.6+.4)+amb(normalize(vec3(-W.x,.8,-W.y))));fc*=mix(1.,.55+.55*n,sat(uRain*2.))*mix(vec3(1),vec3(.88,.77,.60),mud);L=mix(L,fc,m*fall*.92);}
     L*=1.+clamp(-dot(yo.xy,normalize(uL.xz+V.xz*.6+1e-3))*.75,-.34,.8); // ripples gather the light and spread it
-    if(D<70.)L+=vec3(1.,.74,.38)*cue(p.xz,D)*(dot(E0,vec3(.3,.5,.2))*1.1+.12+.2*uNight)*smoothstep(.6,1.4,dep);
     L=air(L,p);vec3 raw=texture(tCol,uv).rgb;o=vec4(mix(raw,L,smoothstep(.006,.035,dep+(1.-k))),1);}` });
   const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = 1; scene.add(mesh);
 
