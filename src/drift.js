@@ -67,9 +67,9 @@ export function makeDrift({ U, water, ground, info, solid, land, scene, shadow, 
   function batter(o, l) { const e = [0, 1, 2].map(k => o.p[k] - l.p[k]), t = clamp(dot(e, l.d), -l.L / 2, l.L / 2), r = l.d.map(k => k * t), f = e.map((k, i) => k - r[i]), D = Math.hypot(...f), R = o.r * .95 + l.r; if (D > R || D < 1e-3) return; const nn = f.map(k => k / D), u = velAt(l, r), vn = dot(o.v, nn) - dot(u, nn), A = o.state === 2, j = Math.max(0, Math.min(.6, (R - D) * 3) - vn) / ((A ? 1 / o.m : 0) + 1 / meff(l, r, nn)); if (A) jab(o, [0, 0, 0], nn.map(k => k * j)); push(l, r, nn.map(k => -k * j)); }
   // let them find how they lie on the gravel, then bed them in a little
   for (const o of all) { o.state = 2; for (let i = 0; i < 260; i++) { roll(o, 1 / 90, 2, null); for (const b of all) if (b !== o && b.set) bump(o, b); for (let k = 0; k < 3; k++) { o.v[k] *= k === 1 ? .99 : .90; o.w[k] *= .93; } } o.p[1] -= o.r * .10; o.state = 0; o.v = [0, 0, 0]; o.w = [0, 0, 0]; o.set = { p: [...o.p], q: [...o.q], g: at(o.p[0], o.p[2]) }; show(o); } for (const o of extra) { o.free = true; o.state = 3; }
-  function wear(e) { for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) { const k = (bj + j) * N + bi + i, x = (bi + i + .5) / 2 - 256 - gx, z = (bj + j + .5) / 2 - 256 - gz, l = Math.abs(x * tz - z * tx), q = j * bw + i, y = Math.max(S.open[q], shut[q] - Math.max(0, e * 4.3 - l * .42)); land[k] = y; solid[k] = y; } water.edit(bi, bj, bw, bh, solid, land); cut = e; }
+  function wear(e) { for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) { const k = (bj + j) * N + bi + i, x = (bi + i + .5) / 2 - 256 - gx, z = (bj + j + .5) / 2 - 256 - gz, l = Math.abs(x * tz - z * tx), q = j * bw + i, y = Math.max(S.open[q], Math.min(shut[q], S.level - 1.25), shut[q] - Math.max(0, e * 4.3 - l * .42)); /* a sill of rock is left, and the pool stays deep behind it */ land[k] = y; solid[k] = y; } water.edit(bi, bj, bw, bh, solid, land); cut = e; }
   // a stone being worked: 1 it strains in its seat, 2 it is loose. It is never thrown. Its weight and the water take it over the edge
-  const free = (o, worked) => { if (o.state) return; o.state = worked ? 1 : 2; o.t = 0; next = Math.max(next, 1.6); if (o.big) loose++; for (const g of grit) if (!g.state && Math.hypot(g.p[0] - o.p[0], g.p[2] - o.p[2]) < o.r + .6) g.state = 2; };
+  let held = false; const free = (o, worked) => { if (o.state || held && !o.free) return; o.state = worked ? 1 : 2; o.t = 0; next = Math.max(next, 1.6); if (o.big) loose++; for (const g of grit) if (!g.state && Math.hypot(g.p[0] - o.p[0], g.p[2] - o.p[2]) < o.r + .6) g.state = 2; };
   function spring(dt, from) {
     const gate = { h: P[20], x: P[21], z: P[22], y: P[23] }, run = gate.h * Math.hypot(gate.x, gate.z); knock.v = plop.v = 0; next -= dt;
     // the others go when the gravel under them has washed away
@@ -108,6 +108,8 @@ export function makeDrift({ U, water, ground, info, solid, land, scene, shadow, 
   let wait = 0, slap = 0, fresh = -1; const poke = water.u.uPoke.value[2], pokeV = water.u.uPokeV.value[2];
   lay(); ground.sync('boulder');
   return { logs, stones, extra, knock, stage: () => ({ loose, worn, open }), wall, gate: [gx, at(gx, gz), gz], reset() { lay(); wall(false); },
+    // while the spring sleeps the dam holds, whatever leans on it. When it wakes the middle stones go, and the rest follow
+    hold(v) { held = v; }, burst() { for (const i of [1, 5, 0]) { const o = stones[i]; if (o.state) continue; free(o); o.v = [tx * (3.5 + i), 2.6, tz * (3.5 + i)]; o.w = [tz * 4, 0, -tx * 4]; } },
     news() { if (open && !told) { told = true; return true; } return false; },
     // a ball that weighs something, against every log and stone. It shoves them and is shoved back, and can stand on them
     touch(b, hit, dt) { for (const l of logs) { if (l.gone || Math.abs(b.p[0] - l.p[0]) + Math.abs(b.p[2] - l.p[2]) > l.L + 3) continue; const e = [0, 1, 2].map(k => b.p[k] - l.p[k]), t = clamp(dot(e, l.d), -l.L / 2, l.L / 2), r = l.d.map(k => k * t), f = e.map((k, i) => k - r[i]), D = Math.hypot(...f), R = b.r * .92 + l.r; if (D > R || D < 1e-3) continue;

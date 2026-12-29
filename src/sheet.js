@@ -17,7 +17,7 @@ export function makeSheet({ U, over, phone }) {
     float gone=mix(.10,.80,smoothstep(.05,1.,t+.22*q)),e=n-gone*.74;if(e<0.)discard;float rim=smoothstep(.15,.0,e),film=.24+.16*smoothstep(.3,0.,t);
     vec3 V=normalize(uEye-vP),N=normalize(cross(dFdx(vP),dFdy(vP)));if(dot(N,V)<0.)N=-N;float fr=.03+.97*pow(1.-sat(dot(N,V)),4.),sh=shadeFar(vP),c=sat(dot(-V,uL));
     vec3 S=uSun*.3183*sh,L=mix(vec3(.30,.62,.62)*(S*(.6+1.6*c*c)+amb(vec3(0,1,0))),vec3(.86,.92,.93)*(S*(.8+1.2*pow(c,4.))+amb(vec3(0,1,0))),rim);L=mix(L,skyAt(reflect(-V,N),2.),fr*.7);
-    float a=(mix(film,.74,rim)+fr*.35)*smoothstep(0.,.07,t)*(1.-smoothstep(.62,1.,t))*smoothstep(0.,.12,q+.05)*smoothstep(1.,.86,q)*uFan.w*smoothstep(.8,2.6,distance(vP,uEye));if(a<.01)discard;o=vec4(air(L,vP),a);}` }));
+    float a=(mix(film,.74,rim)+fr*.35)*smoothstep(0.,.07,t)*(1.-smoothstep(.62,1.,t))*smoothstep(0.,.12,q+.05)*smoothstep(1.,.86,q)*uFan.w*smoothstep(.8,2.6,distance(vP,uEye));if(a<.01)discard;o=vec4(air0(L,vP),a);}` }));
   m.frustumCulled = false; m.renderOrder = 5.5; m.visible = false; over.add(m); let k = 0, y = 0;
   return { step(dt, b, show) { const v = Math.hypot(b.v[0], b.v[2]), top = b.eta > -90 && b.deep < b.r * 1.25 && b.wet > .12, w = show && top && !b.on ? Math.min(1, Math.max(0, (v - 18) / 10)) : 0; k += (w - k) * (1 - Math.exp(-dt * (w > k ? 9 : 11))); if (b.eta > -90) y = Math.abs(b.eta - y) > 1.5 ? b.eta : y + (b.eta - y) * (1 - Math.exp(-dt * 20)); m.visible = k > .02; f.set(.35 + .65 * k, y + .02, b.spin * .55, k); } };
 }

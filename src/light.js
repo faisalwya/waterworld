@@ -61,7 +61,7 @@ vec3 panoDir(vec2 u){float a=(u.x-.5)*6.2831853,e=u.y*u.y*1.5707963;return vec3(
 // what every surface shares
 export const common = `
 precision highp float;precision highp int;precision highp sampler2D;precision highp sampler3D;precision highp sampler2DShadow;
-uniform vec3 uEye,uL,uSun,uSH[4],uSunDir,uMoonDir;uniform float uTime,uNight,uHaze,uWarm,uRain,uWet;uniform sampler2D tSky,tAir;uniform highp sampler2D tSh0,tSh1;uniform mat4 uM0,uM1;uniform vec2 uShS;
+uniform vec4 uWake;uniform vec3 uEye,uL,uSun,uSH[4],uSunDir,uMoonDir;uniform float uTime,uNight,uHaze,uWarm,uRain,uWet;uniform sampler2D tSky,tAir;uniform highp sampler2D tSh0,tSh1;uniform mat4 uM0,uM1;uniform vec2 uShS;
 ${pano}
 #define sat(x) clamp(x,0.,1.)
 float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -83,7 +83,14 @@ float shade(vec3 p,vec3 n,float rot){ // 1 in the sun, 0 in shadow
  return mix(s1,s0,k0);}
 float shadeFar(vec3 p){vec3 b=(uM1*vec4(p,1)).xyz;vec3 e=abs(b*2.-1.);return max(e.x,e.y)>.99||b.z>1.?1.:step(b.z-.0011,texture(tSh1,b.xy).r);}
 float airDepth(vec3 p){vec3 d=p-uEye;float L=length(d),a=max(uEye.y,0.)/420.,b=max(p.y,0.)/420.,m=abs(a-b)<.001?exp(-a):(exp(-min(a,b))-exp(-max(a,b)))/abs(a-b);return L*uHaze*m;}
-vec3 air(vec3 c,vec3 p){vec3 d=normalize(p-uEye);float t=airDepth(p);vec3 T=exp(-t*vec3(.80,.95,1.22));vec3 s=textureLod(tAir,panoUV(normalize(vec3(d.x,max(d.y,0.)*.6+.035,d.z))),0.).rgb;s=lid(s,vec3(d.x,.06,d.z),0.);return c*T+s*(1.-T);}
+// where a spring still sleeps the land is pale and still. uWake: where it is, how far that reaches, how far the colour has run out
+float edgeW(vec2 p){return (vn(p*.16)-.5)*9.+(vn(p*.7)-.5)*2.;}
+float sleeps(vec3 p){if(uWake.z<=0.||uWake.w>uWake.z+30.)return 0.;float d=distance(p.xz,uWake.xy);if(d>uWake.z+8.)return 0.;float n=edgeW(p.xz);return (1.-smoothstep(uWake.z-15.,uWake.z+2.,d+n))*smoothstep(uWake.w-1.5,uWake.w+2.5,d+n*.7);}
+float stirred(vec3 p){if(uWake.z<=0.||uWake.w<0.||uWake.w>uWake.z+12.)return 0.;float d=distance(p.xz,uWake.xy)-uWake.w;return d>4.||d<-14.?0.:exp(d>0.?-d*d*.4:d*.28)*(1.-smoothstep(uWake.z-12.,uWake.z+2.,uWake.w));}
+vec3 dull(vec3 c,vec3 p){float k=sleeps(p);if(k>0.){float l=dot(c,vec3(.32,.54,.14)),E=dot(uSun,vec3(.106))+dot(uSH[0],vec3(.33)),q=l/(E+1e-4),v=.035+.62*pow(q,.72);vec3 t=mix(vec3(.66,.76,1.04),vec3(1.10,1.02,.90),smoothstep(.02,.30,q));c=mix(c,v*E*t*.80+c*.13,k*.94);}
+ float w=uWake.w;if(uWake.z>0.&&w>0.&&w<uWake.z+6.){float d=distance(p.xz,uWake.xy)+edgeW(p.xz)*.7-w-.5;if(abs(d)<9.)c+=(vec3(.16,.62,.52)*exp(-d*d*.9)+vec3(.05,.17,.12)*exp(-d*d*.06))*(uSun*.12+uSH[0]*.7+.06-.045*uNight)*(1.-.5*uNight)*(1.-smoothstep(uWake.z-14.,uWake.z+4.,w));}return c;}
+vec3 air0(vec3 c,vec3 p){vec3 d=normalize(p-uEye);float t=airDepth(p);vec3 T=exp(-t*vec3(.80,.95,1.22));vec3 s=textureLod(tAir,panoUV(normalize(vec3(d.x,max(d.y,0.)*.6+.035,d.z))),0.).rgb;s=lid(s,vec3(d.x,.06,d.z),0.);return c*T+s*(1.-T);}
+vec3 air(vec3 c,vec3 p){return air0(dull(c,p),p);}
 `;
 
 export const quadVS = `out vec2 vUv;void main(){vUv=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}`;
