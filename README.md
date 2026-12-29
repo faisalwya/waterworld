@@ -16,6 +16,7 @@ Open `index.html` through any web server (for example `python3 -m http.server`).
 | `src/wake.js` | Rings and foam round you in the open sea, past the edge of the live water |
 | `src/reef.js` | What grows under the sea: weed and corals |
 | `src/life.js` | What moves: shoals that take fright all through, and join you if you swim gently; jellyfish that tumble in your wake and pass a light along, brightest at night; crabs that dig in when rushed and wave when you keep still |
+| `src/beasts.js` | The middling creatures: turtles that come up for air, mantas that loop, leap and keep pace with you, stingrays under the sand, flying fish that go up when you come fast |
 | `src/rock.js` | The big rocks as you feel them: their true shape, for climbing, for swimming through and for the camera |
 | `src/ground.js` | Terrain, sand, travertine and the carved limestone |
 | `src/forest.js` | Eleven kinds of plant, from flowering trees to hanging vines, and grass |

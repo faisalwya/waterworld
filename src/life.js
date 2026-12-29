@@ -7,7 +7,7 @@ import { dice, mesh } from './reef.js';
 
 const { sin, cos, PI, hypot, max, min, exp, sqrt } = Math, clamp = (v, a, b) => min(b, max(a, v));
 // a set of the same creature: how many are drawn, and four numbers or fewer each for whatever differs
-function herd(g, N, sizes, mat, scene) {
+export function herd(g, N, sizes, mat, scene) {
   const at = Object.entries(sizes).map(([k, n]) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(N * n), n); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a; });
   g.instanceCount = 0; const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.visible = false; scene.add(m);
   return { m, a: at.map(a => a.array), show(n) { g.instanceCount = n; m.visible = n > 0; if (n) for (const a of at) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } } };
