@@ -28,7 +28,7 @@ export function makeLife({ U, ground: G, scene, phone, onFriend, onTouch, ring }
     `in vec3 vP,vN,vL;in float vH,vS,vR;out vec4 o;void main(){vec3 N=normalize(vN),V=normalize(uEye-vP);if(dot(N,V)<0.)N=-N;vec3 a,b;if(vH<.5){a=vec3(.90,.62,.06);b=vec3(.96,.86,.42);}else if(vH<1.5){a=vec3(.10,.30,.72);b=vec3(.55,.80,.92);}else if(vH<2.5){a=vec3(.86,.30,.10);b=vec3(.95,.90,.84);}else if(vH<3.5){a=vec3(.04,.40,.42);b=vec3(.98,.74,.42);}else{a=vec3(.42,.16,.60);b=vec3(.95,.66,.20);}
      vec3 c=mix(b,a,smoothstep(-.06,.05,vL.y));if(vH>1.5&&vH<2.5)c=mix(c,b,step(.55,sin(vL.x*22.+1.)));c=mix(c,a*.8,vS);c=mix(c,vec3(.015),smoothstep(.022,.014,length(vL.xy-vec2(.36,.025))));float sh=shade(vP,N,ign(gl_FragCoord.xy)),d=max(.05,-vP.y);vec3 L=sunk(vP,d,sh,N,c,.9);
      // turned on its side a fish is a mirror, and that is the flash that runs through a shoal
-     float m=smoothstep(.25,1.,vR)*(1.-vS);L+=gloss(N,V,mix(.28,.34,m),mix(.10,.35,m))*sh*exp(-SIG*d*1.4)*(1.-vS);L+=m*(vP.y>0.?.35:1.)*mix(vec3(.75,.88,.90),c,.45)*(uSun*.17*sh+amb(vec3(0,1,0))*.5)*exp(-SIG*d*1.2)*pow(sat(N.y*.5+.6),2.);L*=vivid(d,vP);o=vec4(air0(L,vP),1);}`), scene);
+     float m=smoothstep(.25,1.,vR)*(1.-vS);L+=gloss(N,V,mix(.28,.34,m),mix(.10,.35,m))*sh*exp(-SIG*d*1.4)*(1.-vS);L+=m*(vP.y>0.?.35:1.)*mix(vec3(.75,.88,.90),c,.45)*(uSun*.17*sh+amb(vec3(0,1,0))*.5)*exp(-SIG*d*1.2)*pow(sat(N.y*.5+.6),2.);L*=vivid(d,vP);o=vec4(air(L,vP),1);}`), scene);
 
   // ---- jellyfish. A bell drawn by one rule, squeezed as it swims, with arms and threads that trail behind
   const BLOOM = [[6, 256, 13, 0], [-36, 348, 15, 1], [44, 392, 14, 0], [-14, 500, 17, 1], [84, 556, 15, 0], [-92, 508, 15, 1], [16, 706, 16, 0], [-120, 250, 15, 0]], EACH = phone ? 9 : 18, jelly = [];
@@ -53,7 +53,7 @@ export function makeLife({ U, ground: G, scene, phone, onFriend, onTouch, ring }
      else{c*=k<.5?.9:1.05;g+=(k<.5?.9:.35)*(1.-u*.7);al=k<.5?1.:.94;}
      float sh=shade(vP,N,ign(gl_FragCoord.xy));vec3 L=sunk(vP,d,sh,N,c,1.);/* light goes through it */L+=c*(uSun*(.10+.34*pow(sat(dot(-V,uL)),4.))*sh+amb(vec3(0,1,0))*.35)*exp(-SIG*d*1.2)*(.5+rim);if(k>2.5)L+=gloss(N,V,.22,.05)*sh*exp(-SIG*d*1.4);L*=vivid(d,vP);
      // and it has a light of its own, faint until something touches it
-     L+=lit*g*(uNight*(.10+.05*sin(uTime*.9+vQ.y*40.))+vQ.z*mix(.55,.95,uNight))*mix(1.,.55,uNight);o=vec4(air0(L,vP),al);}`, { transparent: true, depthWrite: true }), scene); jm.m.renderOrder = 2;
+     L+=lit*g*(uNight*(.10+.05*sin(uTime*.9+vQ.y*40.))+vQ.z*mix(.55,.95,uNight))*mix(1.,.55,uNight);o=vec4(air(L,vP),al);}`, { transparent: true, depthWrite: true }), scene); jm.m.renderOrder = 2;
 
   // ---- crabs, on the beaches and the sand below them. They go sideways
   const crabs = [], want = phone ? 130 : 300; const spot = (x, z) => { const y = feet(x, z); return y > -9 && y < 1.1 && G.at(x, z) < y + .12 && Math.abs(feet(x + .7, z) - feet(x - .7, z)) < .8 && Math.abs(feet(x, z + .7) - feet(x, z - .7)) < .8; };
@@ -69,7 +69,7 @@ export function makeLife({ U, ground: G, scene, phone, onFriend, onTouch, ring }
      vec3 u=normalize(vec3(aW.x,1,aW.y)),f=normalize(vec3(sin(aD.x),0,cos(aD.x))),s=normalize(cross(u,f));f=cross(s,u);mat3 M=mat3(s,u,f);vP=aF.xyz+M*l*aF.w;vN=M*n;vL=aP.xyz;vH=aW.z;vK=k;gl_Position=projectionMatrix*viewMatrix*vec4(vP,1);}`,
     `in vec3 vP,vN,vL;in float vH,vK;out vec4 o;void main(){vec3 N=normalize(vN),V=normalize(uEye-vP);if(dot(N,V)<0.)N=-N;vec3 a=vH<.5?vec3(.72,.15,.05):vH<1.5?vec3(.62,.40,.20):vec3(.14,.24,.40),b=vH<.5?vec3(.92,.46,.20):vH<1.5?vec3(.86,.72,.50):vec3(.82,.42,.20);
      float sp=vn(vL.xz*24.)*.6+vn(vL.xz*61.)*.4;vec3 c=mix(b,a,smoothstep(.10,.24,vL.y+.10*(sp-.5)));c*=.72+.5*sp;if(vK<.5)c=mix(c,b*1.1,smoothstep(.70,.78,vn(vL.xz*15.+9.))*.7);if(vK>8.5&&vK<10.5)c=mix(mix(a,b,.35),vec3(.05,.03,.03),smoothstep(.66,.76,vL.z));if(vK>.5&&vK<8.5)c=mix(c,a*.55,smoothstep(.45,.66,abs(vL.x)));if(vK>10.5)c=vL.y>.37?vec3(.012):b;
-     float sh=shade(vP,N,ign(gl_FragCoord.xy)),d=-vP.y,ao=.35+.65*smoothstep(.0,.22,vL.y);vec3 L;if(d>.05){L=sunk(vP,d,sh,N,c,ao)*vivid(d,vP);L+=gloss(N,V,.34,.05)*sh*exp(-SIG*d*1.4);}else{c*=.85;L=c*(uSun*.3183*sat(dot(N,uL))*sh+amb(N)*ao)+gloss(N,V,.26,.05)*sh+amb(reflect(-V,N))*.05*pow(1.-sat(dot(N,V)),3.);}o=vec4(air0(L,vP),1);}`), scene);
+     float sh=shade(vP,N,ign(gl_FragCoord.xy)),d=-vP.y,ao=.35+.65*smoothstep(.0,.22,vL.y);vec3 L;if(d>.05){L=sunk(vP,d,sh,N,c,ao)*vivid(d,vP);L+=gloss(N,V,.34,.05)*sh*exp(-SIG*d*1.4);}else{c*=.85;L=c*(uSun*.3183*sat(dot(N,uL))*sh+amb(N)*ao)+gloss(N,V,.26,.05)*sh+amb(reflect(-V,N))*.05*pow(1.-sat(dot(N,V)),3.);}o=vec4(air(L,vP),1);}`), scene);
 
   // and the dark under each, or it would float
   const sg = new THREE.InstancedBufferGeometry(); sg.setAttribute('aP', new THREE.Float32BufferAttribute([-1, 0, -1, 1, 0, -1, -1, 0, 1, 1, 0, 1], 3)); sg.setIndex([0, 1, 2, 2, 1, 3]);

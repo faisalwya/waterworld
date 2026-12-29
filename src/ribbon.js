@@ -21,7 +21,7 @@ export function makeRibbon({ U, skin, near, scene, over, shadow, phone }) {
     float sh=shade(vP,N,ign(gl_FragCoord.xy));vec3 G=WARM*gl*(dot(light(),vec3(.3,.5,.2))*1.15+.05+.25*uNight)*(1.+uGlow);
     float fo=texture(tFoam,vec2(vQ.z*.21,atan(N.y,N.x+N.z)*.32)).r,white=smoothstep(.62,.95,fo+.42*smoothstep(3.,11.,vQ.z)-.12);
     ${under ? 'vec3 E=uSun*.3183*sh*(.4+.6*sat(N.y))+amb(vec3(0,1,0));float w=max(0.,vQ.y-vP.y);vec3 L=(vec3(.06,.40,.42)*E*(.55+.45*sat(N.y))+vec3(.2,.7,.7)*E*pow(1.-sat(dot(N,V)),2.)*.4)*exp(-vec3(.36,.062,.043)*w*.8)+G;'
-      : 'vec3 L=liquid(vP,N,V,vQ.x*3.*sat(dot(N,V))+.06,sh)+G+vec3(.02,.20,.21)*(uSun*.3183*sh*(.5+.5*sat(dot(-V,uL)))+amb(vec3(0,1,0)))*(1.-exp(-vQ.x*3.5))*1.1;L=mix(L,(uSun*.3183*sh*(.45+.55*sat(dot(N,uL)))+amb(N))*.85,white*.55);'}o=vec4(air0(L,vP),1);}`;
+      : 'vec3 L=liquid(vP,N,V,vQ.x*3.*sat(dot(N,V))+.06,sh)+G+vec3(.02,.20,.21)*(uSun*.3183*sh*(.5+.5*sat(dot(-V,uL)))+amb(vec3(0,1,0)))*(1.-exp(-vQ.x*3.5))*1.1;L=mix(L,(uSun*.3183*sh*(.45+.55*sat(dot(N,uL)))+amb(N))*.85,white*.55);'}o=vec4(air(L,vP),1);}`;
   const mesh = []; for (const [s, under] of [[scene, true], [over, false]]) { const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: u, side: THREE.DoubleSide, vertexShader: vs(under), fragmentShader: fs(under) })); m.frustumCulled = false; m.renderOrder = 4.5; s.add(m); mesh.push(m); }
   { const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, vertexShader: 'void main(){gl_Position=projectionMatrix*viewMatrix*vec4(position,1);}', fragmentShader: 'precision highp float;out vec4 o;void main(){o=vec4(1);}' })); m.frustumCulled = false; shadow.add(m); }
 

@@ -17,7 +17,6 @@ Open `index.html` through any web server (for example `python3 -m http.server`).
 | `src/reef.js` | What grows under the sea: weed and corals |
 | `src/life.js` | What moves: shoals that take fright all through, and join you if you swim gently; jellyfish that tumble in your wake and pass a light along, brightest at night; crabs that dig in when rushed and wave when you keep still |
 | `src/beasts.js` | The middling creatures: turtles that come up for air, mantas that loop, leap and keep pace with you, stingrays under the sand, flying fish that go up when you come fast |
-| `src/spring.js` | The quiet pool, the first spring to wake: the lights that lead there, the sleeping hillside (`uWake` and `dull` in `src/light.js`), the launch, the colour running out, flowers and butterflies |
 | `src/rock.js` | The big rocks as you feel them: their true shape, for climbing, for swimming through and for the camera |
 | `src/ground.js` | Terrain, sand, travertine and the carved limestone |
 | `src/forest.js` | Eleven kinds of plant, from flowering trees to hanging vines, and grass |
@@ -58,3 +57,7 @@ You hold water and weigh what you hold: small is quick and jumps high, large is 
 ## Next
 
 Judge how it plays, then more powers (freezing water, parting it), then the character's real look.
+
+## Set aside
+
+**The quiet pool**, a goal for the game: springs that sleep, with the land round them pale and still, and wake when you dive for their light and burst out with it. One was built from start to finish and then taken out. All of it is in commit `b30c8a3024` (`src/spring.js` and the changes that go with it). To look at it again, check that commit out; to bring it back, revert the commit that removed it.

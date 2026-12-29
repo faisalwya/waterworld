@@ -48,7 +48,7 @@ const SKIN = {
     if(vW.y<.5){float n=fbm(vL.xz*7.);vec3 a=mix(vec3(.020,.026,.036),vec3(.050,.060,.075),n);float ch=smoothstep(.035,.0,abs(z-.17+.45*(x-.30)*(x-.30)*2.-.05*n)-.055*smoothstep(.62,.22,x))*smoothstep(.09,.17,x)*smoothstep(.62,.40,x);a=mix(a,vec3(.56,.60,.62),ch*.9);
      vec3 b=mix(vec3(.80,.82,.80),vec3(.30,.33,.36),smoothstep(.45,1.,x+.25*n-.2*z));b=mix(b,vec3(.05),smoothstep(.60,.70,vn(vL.xz*13.+3.))*smoothstep(.5,.2,x)*smoothstep(.15,-.1,z));float gs=abs(fract((z-.02)*14.)-.5);b=mix(b,vec3(.10,.06,.06),smoothstep(.20,.08,gs)*step(.02,z)*step(z,.30)*smoothstep(.055,.07,x)*smoothstep(.20,.17,x));c=mix(b,a,top);if(vK>.5)c=mix(b,a,.85);}
     else{float n=fbm(vL.xz*9.);vec3 a=mix(vec3(.30,.22,.12),vec3(.50,.40,.24),n);vec2 g=vL.xz*8.5,i=floor(g);float m=9.;for(int e=0;e<9;e++){vec2 q=i+vec2(e%3-1,e/3-1);m=min(m,length(g-q-.2-.6*hash2(q))-.10-.16*hash(q+5.));}a=mix(a,vec3(.05,.28,.62),smoothstep(.08,.0,m)*(vK>.5?0.:1.));if(vK>.5)a=mix(a,vec3(.08,.26,.50),step(.5,fract(z*6.))*.7);c=mix(vec3(.78,.76,.70),a,top);c=mix(c,vec3(.56,.49,.36)*(.8+.4*n),vW.w*.86*step(vK,2.5));}
-    if(vK>2.5)c=vec3(.012);o=vec4(air0(lit(c,vW.y<.5?.42:.5,.05,.55+.45*sat(vM.y*.5+.6)),vP),1);}`],
+    if(vK>2.5)c=vec3(.012);o=vec4(air(lit(c,vW.y<.5?.42:.5,.05,.55+.45*sat(vM.y*.5+.6)),vP),1);}`],
   turtle: [`void main(){float k=aP.w,A=aW.x,p=aD.w,g=sign(aP.x);vec3 l=aP.xyz,n=aN;
     if(k>1.5&&k<5.5){bool fr=k<3.5;vec3 c=fr?vec3(.27*g,-.015,.27):vec3(.20*g,-.02,-.36);vec3 q=l-c;float t=abs(q.x)/(fr?.70:.30),a=fr?A*.85*sin(p-t*.7)+.12:A*.25*sin(p+2.),w=fr?A*.40*cos(p-t*.5)+.10*(1.-A):.25*A*sin(p+1.),tw=fr?A*.65*cos(p-t*.8):0.;
      q.y+=q.z*tw*.55*smoothstep(0.,.3,t);float x=abs(q.x);q.x=g*x*cos(a);q.y+=x*sin(a);float z0=q.z;q.z=z0*cos(w)-x*sin(w);q.x+=g*z0*sin(w)*.6;l=c+q;n=normalize(vec3(n.x-g*sin(a)*n.y,n.y*cos(a),n.z-tw*.5*n.y));}
@@ -59,13 +59,13 @@ const SKIN = {
       c=mix(vec3(.085,.045,.016),vec3(.52,.29,.075),smoothstep(.36,.66,st));c=mix(c,vec3(.13,.13,.05),.35*vn(vL.xz*3.+vW.y*9.));float e=b-a;float rim=smoothstep(.055,.035,.42-length(vL.xz*vec2(1.,.80)));c=mix(vec3(.50,.42,.22),c,smoothstep(.004,.020,e));c*=.8+.3*smoothstep(0.,.07,e);if(rim>0.){float m=abs(fract(atan(vL.z,vL.x)*4.)-.5);c=mix(c,mix(vec3(.55,.46,.24),vec3(.17,.10,.035),smoothstep(.03,.10,m)),rim);}c=mix(c,vec3(.10,.16,.05),.30*smoothstep(.5,.75,fbm(vL.xz*6.+vW.y*20.)));r=.34;}
     else if(vK>6.5)c=mix(vec3(.72,.62,.38),vec3(.58,.46,.24),vn(vL.xz*8.))*(.85+.15*smoothstep(.0,.02,abs(vL.x)));
     else if(vK>5.5){c=vec3(.012);r=.12;}else{float e=plates(vL.xz*(vK<1.5?17.:15.)+(vK<1.5?vL.y*6.:0.),id);c=mix(vec3(.74,.66,.42),mix(vec3(.19,.13,.055),vec3(.34,.22,.08),hash(id)),smoothstep(.05,.18,e));if(vM.y<-.2)c=mix(c,vec3(.74,.66,.44),.8);}
-    o=vec4(air0(lit(c,r,.05,.5+.5*sat(vM.y*.5+.6)),vP),1);}`],
+    o=vec4(air(lit(c,r,.05,.5+.5*sat(vM.y*.5+.6)),vP),1);}`],
   flyer: [`void main(){float k=aP.w,op=aW.x;vec3 l=aP.xyz,n=aN;if(k>.5&&k<4.5){float g=aP.z,t=aP.x,c=aP.y,S=k<2.5?1.:.46,th=op*(k<2.5?1.42:1.15)+.06+op*.03*sin(uTime*46.+aW.y*20.);vec3 d=vec3(sin(th)*g,.20*op,-cos(th)),e=vec3(-cos(th)*g,-.03*op,-sin(th));
      float w=(k<2.5?.30:.22)*(.35+.65*sin(min(1.,t*1.15+.12)*2.6))*mix(.35,1.,op);l=vec3(g*.045,.022,k<2.5?.20:-.14)+(d*t*.80-vec3(0,.10*op*t*t,0)+e*(c-.08*t)*w)*S+vec3(0,0,.10*op*sin(t*1.8))*S;n=normalize(cross(d,e))*g;if(n.y<0.)n=-n;}
     float b=smoothstep(.1,-.6,l.z);if(k<.5||k>4.5)l.x+=b*b*aW.z*.16*sin(aD.w);place(l,n);if(k>.5&&k<4.5)vL=vec3(aP.x,aP.y,k);}`,
   `void main(){vec3 c;float a=1.,r=.3,f=.3;if(vK>.5&&vK<4.5){float ray=smoothstep(.16,.04,abs(fract(vL.y*7.*(1.-.25*vL.x))-.5));c=mix(vec3(.62,.78,.88),vec3(.20,.36,.55),ray);c=mix(c,vec3(.9,.94,.95),smoothstep(.86,1.,vL.x)*.8);a=mix(mix(.34,.80,ray)*(.75+.35*smoothstep(.75,1.,vL.x)),.95,1.-vW.x);c*=mix(vec3(.62,.86,1.),vec3(1.),vL.x);r=.35;f=.08;}
     else if(vK>5.5){c=vec3(.01);r=.12;}else{float t=vL.y+.012*vn(vL.zz*30.);c=mix(vec3(.80,.85,.88),vec3(.05,.20,.44),smoothstep(-.012,.022,t));c=mix(c,vec3(.10,.42,.60),smoothstep(.02,.0,abs(t-.006))*.7);if(vK>4.5)c=vec3(.10,.16,.24);}
-    vec3 L=lit(c,r,f,.9);if(vK>.5&&vK<4.5){vec3 V=normalize(uEye-vP);L+=vec3(.55,.75,.85)*uSun*(.05+.22*pow(sat(dot(-V,uL)),3.)+.55*pow(sat(sin(uTime*31.+vW.y*40.+vL.x*3.)),24.));}o=vec4(air0(L,vP),a);}`] };
+    vec3 L=lit(c,r,f,.9);if(vK>.5&&vK<4.5){vec3 V=normalize(uEye-vP);L+=vec3(.55,.75,.85)*uSun*(.05+.22*pow(sat(dot(-V,uL)),3.)+.55*pow(sat(sin(uTime*31.+vW.y*40.+vL.x*3.)),24.));}o=vec4(air(L,vP),a);}`] };
 
 export function makeBeasts({ U, ground: G, scene, shadow, phone, ring, top, puff, plop }) {
   const r = dice(5077), feet = G.feet, FAR = phone ? 50 : 82, rnd = (a, b) => a + (b - a) * r();

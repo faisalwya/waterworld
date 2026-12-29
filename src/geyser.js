@@ -13,7 +13,7 @@ const thrown = `${common}uniform sampler2D tCol,tFoam;uniform highp sampler2D tD
       vec2 uv=gl_FragCoord.xy/uRes;vec3 n2=mat3(viewMatrix)*N;vec3 bg=min(texture(tCol,clamp(uv-n2.xy*.05,.002,.998)).rgb,vec3(25));float sh=shadeFar(vP);vec3 E=uSun*.3183*sh+amb(vec3(0,1,0));
       vec3 L=bg*vec3(.42,.80,.84)+vec3(.035,.30,.34)*E*.55;vec3 r=reflect(-V,N);L=mix(L,skyAt(vec3(r.x,abs(r.y),r.z),2.),.04+.6*pow(1.-sat(dot(N,V)),4.));L+=uSun*sh*pow(sat(dot(r,uL)),90.)*1.3;
       vec3 W=(uSun*.3183*sh*(.45+.6*sat(dot(N,uL)*.6+.4)+.8*pow(sat(dot(-V,uL)),5.))+amb(N)*1.0)*.90;L=mix(L,W,white);
-      a*=smoothstep(.0,.35,lin(texture(tDep,uv).r)-lin(gl_FragCoord.z));a*=smoothstep(.5,1.6,distance(vP,uEye));if(a<.01)discard;o=vec4(air0(L,vP),a*mix(.80,.95,white));}`;
+      a*=smoothstep(.0,.35,lin(texture(tDep,uv).r)-lin(gl_FragCoord.z));a*=smoothstep(.5,1.6,distance(vP,uEye));if(a<.01)discard;o=vec4(air(L,vP),a*mix(.80,.95,white));}`;
 export function makeGeyser({ U, over, phone }) {
   const M = 3, uG = { value: [...Array(M)].map(() => new THREE.Vector4()) }, uK = { value: [...Array(M)].map(() => new THREE.Vector4(0, 0, 9, 0)) }, uW = { value: [...Array(M)].map(() => new THREE.Vector4()) }; let n = 0;
   const A = phone ? 20 : 36, T = phone ? 30 : 56, p = [], x = []; for (let j = 0; j <= T; j++) for (let i = 0; i <= A; i++) p.push(i / A, j / T, 0); for (let j = 0; j < T; j++) for (let i = 0; i < A; i++) { const a = j * (A + 1) + i; x.push(a, a + 1, a + A + 2, a, a + A + 2, a + A + 1); }
