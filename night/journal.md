@@ -66,3 +66,14 @@ Test page: https://claude.ai/artifact/GseMVT7bVszywSiJ3KkNq1 (slug 808b49c6-2227
 - NOT proven: how much of this the user will feel. No graphics card here, so counts and simulated timings only. Loading is longer by the warm-up
   (9 s on this machine without a graphics card, should be a second or two on a Mac; to be watched).
 - The game's own sums are cheap: 3 ms a frame in the middle, 7 to 9 at worst. Nothing to gain there.
+
+### Round 6, the first 60 seconds: THE BIGGEST GAIN OF THE NIGHT
+Clumsy test players instead of a skilled robot, in the Cycle:
+- Only holds forward, never steers: whole circle in 54 s (fall, terraces, sea, mist, home). The same guest in today's game is in black forest at 9 s.
+- Steers a third of a second late, never boosts: 67 s, and collects MORE lights (64) than the skilled fast robot.
+- Touches nothing at all: the current carries them over the waterfall in 36 s, then they rest in the pool below.
+So: no wrong way to start. This is the answer to "the first minute is bad".
+- The 90-word paragraph is gone in the trials. One key at a time, where it helps, gone once done, at most twice: rush at the top, leap at the lights that
+  hang high, dive at sea.
+- Weakness "four laps of the same river" worked on: dawn alone; noon with five dolphins who wait at the gap in the bar; sunset in rain with the river in
+  flood; night with blue lights. A day is 2:50 fast, 4:30 gently.
