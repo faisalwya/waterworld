@@ -15,6 +15,7 @@ import { makePost } from './post.js';
 import { makeSound } from './sound.js';
 import { makePad } from './pad.js';
 import { makeSheet } from './sheet.js';
+import { makeBeat } from './beat.js';
 import { makeTrials } from './trials.js';
 
 const $ = id => document.getElementById(id), phone = matchMedia('(pointer:coarse)').matches && Math.min(innerWidth, innerHeight) < 820, base = new URL('..', import.meta.url), url = f => new URL('assets/' + f, base).href;
@@ -151,11 +152,12 @@ async function boot() {
   // ---- keeping pace. When frames run long the picture is drawn a little smaller, and grown again once there is room. High gives up
   // at most a fifth of its sharpness, Auto as much as it takes. If a smaller picture does not help, it goes back and leaves it be
   const pace = { slow: 0, good: 0, wait: 90, before: 0, was: 1, cap: 1, capT: 0, trial: 0, reset() { Object.assign(this, { slow: 0, good: 0, wait: 90, before: 0, cap: 1, trial: 0 }); },
-    step(ms) { const top = q ? fixed[q] : 1, low = q === 1 ? .8 : q ? top : .45; if (q > 1) return; if (this.wait > 0) { this.wait--; return; } if ((this.capT -= ms) < 0) this.cap = 1; const set = s => { scale = s; this.slow = this.good = 0; this.wait = 45; size(); };
+    step(ms) { const top = q ? fixed[q] : 1, low = q === 1 ? .8 : q ? top : .45; if (q > 1) return; if (this.wait > 0) { this.wait--; return; } if ((this.capT -= ms) < 0) this.cap = 1; const set = s => { scale = s; this.slow = this.good = 0; this.wait = this.early() ? 10 : 45; size(); };
       if (this.before) { const b = this.before; this.before = 0; if (ema > b * .97 && ema > 18.5) { this.cap = this.was; this.held = 1200; set(this.was); return; } } if (this.held > 0) { this.held--; return; }
       if (ema > 18.6) { this.slow++; this.good = 0; } else { this.good++; if (this.slow > 0) this.slow--; }
-      if (this.slow > 24 && scale > low + .01) { if (this.trial > 0) { this.cap = scale - .01; this.capT = 45000; } this.was = scale; this.before = ema; this.trial = 0; set(Math.max(low, scale * (ema > 24 ? .86 : .93))); }
-      else if (this.good > 300 && scale < top - .01 && Math.min(top, scale * 1.07) <= this.cap + .005) { this.trial = 1; set(Math.min(top, scale * 1.07)); } } };
+      if (this.slow > (this.early() ? 8 : 24) && scale > low + .01) { if (this.trial > 0) { this.cap = scale - .01; this.capT = 45000; } this.was = scale; this.before = ema; this.trial = 0; set(Math.max(low, scale * (ema > 24 ? .86 : .93))); this.keep(); }
+      else if (this.good > 300 && scale < top - .01 && Math.min(top, scale * 1.07) <= this.cap + .005) { this.trial = 1; set(Math.min(top, scale * 1.07)); this.keep(); } },
+    early: () => document.body.classList.contains('picking'), keep() { try { localStorage.setItem('valley-pace', scale.toFixed(3)); } catch {} }, back() { try { const s = +localStorage.getItem('valley-pace'); if (s >= .45 && s < 1) { scale = s; size(); } } catch {} } };
   // how big your wave is, shown while you ride; what to press, until you have found it
   let gauged = 0, learnt = 0;
   function gauge() { const on = blob.on && !me.fly; if (on !== !!gauged) { gauged = on ? 1 : 0; $('gauge').classList.toggle('on', on); } if (!on) return; const q = Math.round(blob.size * 50); if (q !== learnt.q) { learnt = { q, done: learnt.done || q >= 85 }; $('gaugeBar').style.transform = `scaleX(${q / 100})`; $('gaugeTip').textContent = learnt.done ? '' : pad.on ? 'Push forward for a bigger wave' : coarse ? 'Thumb up: bigger wave' : 'W bigger, S smaller'; } }
@@ -172,10 +174,19 @@ async function boot() {
     if (drift.knock.v) sound.hit(drift.knock.v, Math.hypot(drift.knock.x - me.x, drift.knock.z - me.z));
     sound.set({ fall: Math.hypot(me.x - surface.pool[0], me.z - surface.pool[2], me.y - 34), flow: post.u.uMist.value.w, sea: Math.max(0, 95 - me.z), stream: Math.hypot(water.probes[1], water.probes[2]), under, rain: weather.rain, swell: water.u.uSwell.value, rush: me.fly ? 0 : blob.rush, side: Math.sin(Math.atan2(surface.pool[0] - me.x, me.z - surface.pool[2]) - me.yaw) });
   }
-  const tick = t => { requestAnimationFrame(tick); const ms = Math.min(200, t - last || 16); last = t; if (document.hidden || self.TEST) return; even += (Math.min(ms, 66) - even) * (Math.abs(ms - even) > even * .8 ? 1 : .2); /* the clock jitters more than the screen does */ frame(even / 1000, ms / 1000); ema += (ms - ema) * .06;
+  // ---- everything is drawn once, one dot big, while the loading screen is still up. Otherwise each thing is made ready the first time
+  // you come near it, and the picture stops for a moment just as you reach the lagoon or the sea
+  async function warm() {
+    const all = [], sets = [[scene, cam, A], [over, cam, B], [shadow[0], sc, sh[0]], [shadow[1], sc, sh[1]]]; for (const [s] of sets) s.traverse(o => { all.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; });
+    try { for (const [s, c, t] of sets) { R.setRenderTarget(t); await Promise.race([R.compileAsync(s, c), new Promise(k => setTimeout(k, 6000))]); }
+      for (const [s, c, t] of sets) { t.scissorTest = true; t.scissor.set(0, 0, 1, 1); R.setRenderTarget(t); R.render(s, c); t.scissorTest = false; } } catch (e) { console.warn('warm', e.message); }
+    for (const [o, v, f] of all) { o.visible = v; o.frustumCulled = f; } R.setRenderTarget(null); fresh = true;
+  }
+  const beat = makeBeat();
+  const tick = t => { requestAnimationFrame(tick); if (!beat.draw(t)) return; const ms = Math.min(200, t - last || 16); last = t; if (document.hidden || self.TEST) return; even += (Math.min(ms, 66) - even) * (Math.abs(ms - even) > even * .8 ? 1 : .2); /* the clock jitters more than the screen does */ frame(even / 1000, ms / 1000); ema += (ms - ema) * .06;
     if (frames > 60) pace.step(ms);
     if (!$('stats').hidden && frames % 15 === 0) $('stats').textContent = `${(1000 / ema).toFixed(0)} frames a second, ${W} x ${H}\n${(R.info.render.triangles / 1e6).toFixed(2)} M triangles, ${R.info.render.calls} draws\nyou hold ${blob.vol.toFixed(2)} cubic metres, moving ${Math.hypot(...blob.v).toFixed(1)} m/s\nwater here ${water.probes[0].toFixed(2)} m deep, moving ${Math.hypot(water.probes[1], water.probes[2]).toFixed(2)} m/s`; };
-  mode(false); go('Meadow'); setTime(9.4); say('Ready', 1); const hot = self.claude?.hot, back = d => { if (d?.me) { Object.assign(me, d.me); mode(d.me.fly); if (d.blob) { blob.put(d.blob[0], d.blob[2], d.blob[3]); blob.p[1] = Math.max(blob.p[1] - .5, d.blob[1]); view.aim = [...blob.p]; } setTime(d.time); river(d.river); swell(d.swell); if (d.rain) { rain(d.rain); weather.jump(d.rain); } if (d.open) drift.wall(true); fresh = true; } }; hot?.snapshot?.(() => ({ me: { x: me.x, y: me.y, z: me.z, yaw: me.yaw, pitch: me.pitch, fly: me.fly }, blob: [...blob.p, blob.vol], time, river: base, rain: weather.want, open: drift.stage().open, swell: water.u.uSwell.value })); hot?.ready ? hot.ready(back) : back(hot?.data);
-  if (self.TEST) self.vale = { trials, pad, drift, reef, life, beasts, weather, rain, note, blob, view, stick, target, throwAt(p) { once = p; }, spray(p) { hose = p; }, R, U, me, water, light, post, surface, forest, G, go, setTime, river, swell, frame, mode, keys, cam, size, setScale(s) { scale = s; size(); }, fresh() { fresh = true; } }; else { frame(.016); trials.menu(true); }
+  mode(false); go('Meadow'); setTime(9.4); say('Filling the sea', .92); await rest(); const w0 = performance.now(); frame(.016); if (!self.COLD) await warm(); self.warmed = performance.now() - w0; say('Ready', 1); const hot = self.claude?.hot, back = d => { if (d?.me) { Object.assign(me, d.me); mode(d.me.fly); if (d.blob) { blob.put(d.blob[0], d.blob[2], d.blob[3]); blob.p[1] = Math.max(blob.p[1] - .5, d.blob[1]); view.aim = [...blob.p]; } setTime(d.time); river(d.river); swell(d.swell); if (d.rain) { rain(d.rain); weather.jump(d.rain); } if (d.open) drift.wall(true); fresh = true; } }; hot?.snapshot?.(() => ({ me: { x: me.x, y: me.y, z: me.z, yaw: me.yaw, pitch: me.pitch, fly: me.fly }, blob: [...blob.p, blob.vol], time, river: base, rain: weather.want, open: drift.stage().open, swell: water.u.uSwell.value })); hot?.ready ? hot.ready(back) : back(hot?.data);
+  if (self.TEST) self.vale = { trials, pad, drift, reef, life, beasts, weather, rain, note, blob, view, stick, target, throwAt(p) { once = p; }, spray(p) { hose = p; }, R, U, me, water, light, post, surface, forest, G, go, setTime, river, swell, frame, mode, keys, cam, size, setScale(s) { scale = s; size(); }, fresh() { fresh = true; } }; else { pace.back(); frame(.016); trials.menu(true); }
   $('ui').hidden = false; $('load').classList.add('done'); setTimeout(() => $('load').remove(), 1000); requestAnimationFrame(tick);
 }

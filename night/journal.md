@@ -55,3 +55,14 @@ Test page: https://claude.ai/artifact/GseMVT7bVszywSiJ3KkNq1 (slug 808b49c6-2227
 - Five dolphins, low hops at speed, leap together with you. First pod was invisible under water; now they travel at the surface.
 - A robot filled the bond in 22 s, so it was made slower to fill. They are hard to see from behind at the distance you follow.
 - Best use: not a mode. Let the pod join you for the sea part of the Cycle.
+
+### Round 5, smoothness: FOUR REAL CAUSES FOUND, all fixed here, none in the real game yet
+- 18 pieces of drawing code were made ready in the middle of play, the first time you reach the terraces, lagoon and sea. Each can stop the picture for a
+  moment. This fits the user's "things load as they get closer" and "choppy". Now all done behind the loading screen: 18 -> 0 on the same ride.
+- The light pattern on the bed cost 720,000 triangles a frame, 8 of its 9 copies thrown away. One wider sheet: same picture (largest difference 1 step in
+  255), 23 to 34 % fewer triangles in every frame (terraces 1.77 -> 1.18 M, sea 2.33 -> 1.73 M, river top 2.66 -> 2.06 M).
+- Every change of sharpness rebuilds the big picture buffers, a hitch of its own. Now it settles while the menu is up, and remembers for next time.
+- On 120-a-second screens (many MacBook Pros) a machine that just misses flips between 120 and 60, which looks choppy. Now it holds an even 60.
+- NOT proven: how much of this the user will feel. No graphics card here, so counts and simulated timings only. Loading is longer by the warm-up
+  (9 s on this machine without a graphics card, should be a second or two on a Mac; to be watched).
+- The game's own sums are cheap: 3 ms a frame in the middle, 7 to 9 at worst. Nothing to gain there.
