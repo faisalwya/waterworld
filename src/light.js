@@ -155,9 +155,9 @@ export function makeLight(R, draw, U, phone) {
       const q = sh[0], lum = .6 * (q[0] * .25 + q[1] * .65 + q[2] * .1) + .30 * (U.uSun.value.x * .25 + U.uSun.value.y * .65 + U.uSun.value.z * .1) * Math.max(.12, y); this.exposure = 1.10 / (lum + .012) ** .84 * (1 - .08 * night) * (1 - .36 * dull); const t = D.map(v => v.toFixed(4)).join(), k = t + storm.toFixed(2); if (k !== key) this.stale = true; key = k; const ch = t !== turn; turn = t; return ch;
     },
     exposure: 1, stale: true,
-    paint(all) { // the whole sky at once, or a strip of the next one
+    paint(all, quick = 8) { // the whole sky at once, or a strip of the next one
       if (all || row < 0) { draw(airM, air); this.stale = false; row = 0; }
-      const n = all ? strips : this.stale ? 8 : 1, h = H / strips; R.autoClear = false;
+      const n = all ? strips : this.stale ? quick : 1, h = H / strips; R.autoClear = false;
       for (let i = 0; i < n && row < strips; i++, row++) { B.scissorTest = true; B.scissor.set(0, Math.floor(row * h), W, Math.ceil(h)); B.texture.generateMipmaps = row === strips - 1; draw(skyM, B); }
       U.uSkyK.value = Math.min(1, row / strips);
       if (row >= strips) { B.scissorTest = false; [P, A, B] = [A, B, P]; U.tSky.value = A.texture; U.tSkyP.value = all ? A.texture : P.texture; U.uSkyK.value = all ? 1 : 0; row = -1; }

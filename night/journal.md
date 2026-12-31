@@ -77,3 +77,19 @@ So: no wrong way to start. This is the answer to "the first minute is bad".
   hang high, dive at sea.
 - Weakness "four laps of the same river" worked on: dawn alone; noon with five dolphins who wait at the gap in the bar; sunset in rain with the river in
   flood; night with blue lights. A day is 2:50 fast, 4:30 gently.
+
+### Round 7, the look (pictures only): MORE LIGHT IN THE SHADE
+- night/shade.jpg: today, a bit more soft light, a lot more. The forest stops being a black hole, sunny parts do not change. The strongest of the three is
+  still the most natural to my eye. A tiny change, no cost in speed. User decides.
+
+### Round 8, the hardest criticism of the Cycle
+- "It has no ending, only a line of text." True. Now, the last time up, all the lights you gathered climb with you as stars and the sun rises over the
+  valley on the way home. Best picture of the night.
+- "It pays nothing for leaps and skips, which the user likes most." Half fixed: in the air you draw lights from more than twice as far. A robot that jumps
+  blindly gathers about the same as one that does not (43 against 41 at the bay), so this is NOT enough yet. To do: lights placed on the rhythm of the skip.
+- "The big moment will stutter, like the quiet pool's." It would have: with the sun moving, a frame cost DOUBLE (1838 against 898), because sky and
+  valley shadows were redrawn at full speed in every frame. They now take turns: 14 % extra instead of 104 %. The mist itself costs under 2 %. The same fault is in
+  the real game whenever time is set running.
+- "Nothing is at stake." True, left alone: guests should not be able to fail.
+- "The mist part is thin." Partly true. 16 s, lights to lean for. Watch the user's reaction before adding anything.
+- Not testable here: real graphics card, controller, vibration, sound by ear, and whether it is FUN. Only the user can say that.
