@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Water valley</title>
+<title>Water valley: night experiments</title>
 <meta name="claude:search" content="A realistic 3D water world to explore in the browser. A river drops over a limestone cliff, runs down travertine terraces and reaches a clear lagoon, a sandbar and the open sea among jungle-topped karst towers. The whole valley's water is a live physics simulation: play as a blob of living water that rolls, swims, surfs waves of its own making, rides up waterfalls, drinks from pools and throws what it holds, or fly over it all, dry the river up or flood it, raise the swell, bring on rain and watch the river flood, push floating logs and boulders, free a blocked spring, and move the sun from dawn to a starry night.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&display=swap">
@@ -31,6 +31,17 @@
   <button id="show">Settings</button>
 </div>
 <p id="stats" hidden></p>
+<div id="run" aria-hidden="true"><b id="runA"></b><span id="runB"></span></div>
+<div id="big" role="status"><b id="bigA"></b><span id="bigB"></span></div>
+<button id="leave">Menu</button>
+<div id="pick" hidden role="dialog" aria-label="Pick a version"><div>
+  <h1>Night experiments</h1>
+  <button data-k="cycle"><b>The Cycle</b><span>Fall as rain, race to the sea, rise as mist, fall again. A whole day in about 4 minutes.</span></button>
+  <button data-k="run"><b>The Run</b><span>Down the river, over the fall and out to sea, against the clock and your own ghost. T starts again.</span></button>
+  <button data-k="chase"><b>The Chase</b><span>Keep up with a pod of dolphins and leap when they leap.</span></button>
+  <button data-k="top"><b>Just a better start</b><span>Free play, beginning above the waterfall.</span></button>
+  <p><button id="pickSnd">Sound is off</button></p>
+</div></div>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

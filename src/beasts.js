@@ -9,7 +9,7 @@ import { herd } from './life.js';
 const { sin, cos, PI, hypot, max, min, exp, sqrt, abs, atan2, sign } = Math, clamp = (v, a, b) => min(b, max(a, v)), wrap = a => atan2(sin(a), cos(a)), ease = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 // ---- bodies. A skin is a grid of points; the fourth number of each says which part it belongs to
-function clay() { const p = [], n = [], ix = [];
+export function clay() { const p = [], n = [], ix = [];
   const grid = (A, B, f, w) => { const o = p.length / 4; for (let j = 0; j <= B; j++) for (let i = 0; i <= A; i++) { p.push(...f(i / A, j / B), w); if (i && j) { const k = o + j * (A + 1) + i; ix.push(k, k - 1, k - A - 2, k, k - A - 2, k - A - 1); } }
     const e = .004; for (let j = 0; j <= B; j++) for (let i = 0; i <= A; i++) { const u = clamp(i / A, .01, .99), v = clamp(j / B, .01, .99), a = f(u - e, v), b = f(u + e, v), c = f(u, v - e), d = f(u, v + e), U = b.map((q, k) => q - a[k]), V = d.map((q, k) => q - c[k]), N = [U[1] * V[2] - U[2] * V[1], U[2] * V[0] - U[0] * V[2], U[0] * V[1] - U[1] * V[0]], l = hypot(...N) || 1; n.push(N[0] / l, N[1] / l, N[2] / l); } };
   // a limb: a line it follows, how wide and how thick it is along the way
@@ -34,10 +34,10 @@ function flyerBody() { const m = clay(); m.grid(10, 14, (u, v) => { const a = u 
   m.grid(1, 4, (u, t) => [0, .02 + .17 * t + (u - .5) * .07 * (1 - t), -.40 - .20 * t - (u - .5) * .02], 5); m.grid(1, 4, (u, t) => [0, -.02 - .26 * t + (u - .5) * .07 * (1 - t), -.40 - .27 * t - (u - .5) * .02], 5); m.grid(1, 3, (u, t) => [0, .055 + .06 * u * (1 - .5 * t), -.10 - .20 * t], 5); return m.end(); }
 
 // ---- how they are drawn: a heading, a tilt up and a roll set each in the world; the rest is how it swims
-const POSE = `in vec4 aP,aF,aD,aW;in vec3 aN;out vec3 vP,vN,vL,vM;out float vK;out vec4 vW;
+export const POSE = `in vec4 aP,aF,aD,aW;in vec3 aN;out vec3 vP,vN,vL,vM;out float vK;out vec4 vW;
  mat3 pose(vec4 d){float cy=cos(d.x),sy=sin(d.x),cp=cos(d.y),sp=sin(d.y),cr=cos(d.z),sr=sin(d.z);vec3 f=vec3(sy*cp,sp,cy*cp),s=vec3(cy,0,-sy),u=cross(f,s);return mat3(s*cr-u*sr,u*cr+s*sr,f);}
  void place(vec3 l,vec3 n){mat3 M=pose(aD);vP=aF.xyz+M*l*aF.w;vN=M*n;vL=aP.xyz;vM=aN;vK=aP.w;vW=aW;gl_Position=projectionMatrix*viewMatrix*vec4(vP,1);}`;
-const LIT = `in vec3 vP,vN,vL,vM;in float vK;in vec4 vW;out vec4 o;
+export const LIT = `in vec3 vP,vN,vL,vM;in float vK;in vec4 vW;out vec4 o;
  vec3 lit(vec3 c,float r,float f0,float ao){vec3 N=normalize(vN),V=normalize(uEye-vP);if(dot(N,V)<0.)N=-N;float sh=shade(vP,N,ign(gl_FragCoord.xy)),d=-vP.y;if(d>.05)return (sunk(vP,d,sh,N,c,ao)+c*uSun*.16*sat(-N.y)*exp(-SIG*(d+3.))+gloss(N,V,r,f0)*sh*exp(-SIG*d*1.4))*vivid(d,vP);
   return c*.9*(uSun*.3183*sat(dot(N,uL))*sh+amb(N)*ao)+gloss(N,V,r*.7,f0)*sh+amb(reflect(-V,N))*(.03+.4*pow(1.-sat(dot(N,V)),4.));}`;
 const SKIN = {
