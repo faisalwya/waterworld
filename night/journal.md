@@ -10,7 +10,7 @@ Things the user has said: likes skipping, speed, leaping, climbing; disliked the
 disliked camera takeovers and tilts; no tuning panels; look/style decision is paused (pictures only). MacBook Pro: "decent, not 100%".
 Friends and family will see it first, no fixed date.
 
-Test page: (not made yet)
+Test page: https://claude.ai/artifact/GseMVT7bVszywSiJ3KkNq1 (slug 808b49c6-2227-479a-82a7-6f1c4462efac, private)
 
 ## Rounds
 1. What does a stranger meet in the first minute? (audit)
@@ -36,3 +36,22 @@ Test page: (not made yet)
 - THE find of round 1: the river above the fall (x -15, z -236, looking south). From there the sea and the towers are framed between two cliffs, the
   current carries you, and holding forward takes you over a 34 m waterfall in about 4 s. Nothing in the game ever starts there.
   The world has one natural line: high river -> fall -> terraces -> lagoon -> open sea, about 450 m. All three ideas should use it.
+
+### Round 2, The Run: WORKS, but only downhill
+- First tried sea to hilltop. A robot took 63 s and spent 45 of them stuck at 3 to 10 m/s on the terraces and under the fall. Rejected: it is the
+  quiet pool's mistake again (hard climb to reach the fun).
+- Turned round: river, fall, terraces, lagoon, sea stacks. 14 rings, 36 s, 18 to 30 m/s nearly all the way. A missed ring costs 2 s, never a way back.
+  Ghost of your best run is saved and shown. Restart is instant (T).
+- Doubt: it is a race, and a race needs a player who cares about the clock. Good second reason to come back, thin as the first impression.
+
+### Round 3, The Water Cycle: STRONGEST so far
+- Rain, river, fall, sea, mist, rain. One lap 43 to 50 s: 27 s fast, 16 to 22 s slow. Four laps are one day: dawn, noon, sunset, night, then an ending.
+- It explains itself without a story text, uses the world's one natural line, and starts at the best view in the game.
+- Fixed tonight: robot circled the column of light and never got in (8 m wide, now 13 m and it draws you in); mist flight faced away from home; mist was
+  too thick and too slow; lights in the sky so the slow part has something to do.
+- Doubts: four laps of the same river may be one or two too many. The mist part is pretty but is the least played part.
+
+### Round 4, The Chase: CHARMING, weakest as a goal
+- Five dolphins, low hops at speed, leap together with you. First pod was invisible under water; now they travel at the surface.
+- A robot filled the bond in 22 s, so it was made slower to fill. They are hard to see from behind at the distance you follow.
+- Best use: not a mode. Let the pod join you for the sea part of the Cycle.
