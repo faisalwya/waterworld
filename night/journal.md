@@ -105,3 +105,7 @@ So: no wrong way to start. This is the answer to "the first minute is bad".
 
 ## If there is time left (hourly wake-ups)
 1. Read any comments the user left. 2. Only small checks; no new big ideas after 05:00 UTC. 3. Write-up at 06:35 UTC from night/morning.md, then turn the hourly task off.
+
+### 01:05 UTC, last full play-through after all changes
+Cycle to its end (129 lights, clean finish), Run (33.5 s), Chase (43 s): all end properly. Rounds are done, stopped early as agreed. Hourly task turned off;
+the write-up at 06:35 UTC stays, from night/morning.md.
