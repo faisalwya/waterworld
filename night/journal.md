@@ -93,3 +93,8 @@ So: no wrong way to start. This is the answer to "the first minute is bad".
 - "Nothing is at stake." True, left alone: guests should not be able to fail.
 - "The mist part is thin." Partly true. 16 s, lights to lean for. Watch the user's reaction before adding anything.
 - Not testable here: real graphics card, controller, vibration, sound by ear, and whether it is FUN. Only the user can say that.
+
+### Round 9 (extra), make the skip pay: WORKS
+- A skip now throws lights ahead of you along your own flight, so it fits any speed. Same stretch of sea, 10 s: swimming 0, sloppy skipping 26,
+  well-timed skipping 50. A stored-up leap throws a crown of twelve. One tip teaches it, in the air, the moment it is useful.
+- First try paid sloppy and good timing almost the same. Fixed: good timing pays about double.
