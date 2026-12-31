@@ -98,3 +98,10 @@ So: no wrong way to start. This is the answer to "the first minute is bad".
 - A skip now throws lights ahead of you along your own flight, so it fits any speed. Same stretch of sea, 10 s: swimming 0, sloppy skipping 26,
   well-timed skipping 50. A stored-up leap throws a crown of twelve. One tip teaches it, in the air, the moment it is useful.
 - First try paid sloppy and good timing almost the same. Fixed: good timing pays about double.
+
+### Checks on a real page (screenshots)
+- Phone: tip lay on top of the buttons, and seven buttons were shown where three are used. Both fixed in the trials (Jump, Dive, Boost only).
+- Falling as a drop of light towards the river with the sea ahead is the best opening picture the game has had.
+
+## If there is time left (hourly wake-ups)
+1. Read any comments the user left. 2. Only small checks; no new big ideas after 05:00 UTC. 3. Write-up at 06:35 UTC from night/morning.md, then turn the hourly task off.
